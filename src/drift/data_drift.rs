@@ -6,6 +6,7 @@ use super::{
 };
 use crate::errors::DriftError;
 use ahash::{HashMap, HashMapExt};
+use std::borrow::Borrow;
 use std::hash::Hash;
 use std::marker::PhantomData;
 use std::num::NonZeroU64;
@@ -678,11 +679,13 @@ impl<T: Hash + Ord + Clone> CategoricalDataDrift<T> {
     /// for values not present in the baseline.
     ///
     /// Returns [`DriftError::EmptyBaselineData`] if `baseline_data` is empty.
-    pub fn new(baseline_data: &[T]) -> Result<CategoricalDataDrift<T>, DriftError> {
-        if baseline_data.is_empty() {
-            return Err(DriftError::EmptyBaselineData);
-        }
-
+    pub fn new<'a, Q, I>(baseline_data: I) -> Result<CategoricalDataDrift<T>, DriftError>
+    where
+        T: Borrow<Q>,
+        Q: Ord + ToOwned<Owned = T> + ?Sized + 'a,
+        I: IntoIterator<Item = &'a Q>,
+        I::IntoIter: ExactSizeIterator,
+    {
         let baseline = BaselineCategoricalBins::new(baseline_data)?;
         let num_bins = baseline.baseline_bins.len();
         let rt_bins: Vec<f64> = vec![0_f64; num_bins];
@@ -699,11 +702,17 @@ impl<T: Hash + Ord + Clone> CategoricalDataDrift<T> {
     /// Runtime labels not seen in the baseline are accumulated in the "other" bin.
     ///
     /// Returns [`DriftError::EmptyRuntimeData`] if `runtime_data` is empty.
-    pub fn compute_drift(
+    pub fn compute_drift<'a, Q, I>(
         &mut self,
-        runtime_data: &[T],
+        runtime_data: I,
         drift_type: DataDriftType,
-    ) -> Result<f64, DriftError> {
+    ) -> Result<f64, DriftError>
+    where
+        T: Borrow<Q>,
+        Q: Hash + Eq + ?Sized + 'a,
+        I: IntoIterator<Item = &'a Q>,
+        I::IntoIter: ExactSizeIterator,
+    {
         self.build_rt_hist(runtime_data)?;
         let drift = global_compute_drift(self, drift_type);
         self.clear_rt();
@@ -720,11 +729,17 @@ impl<T: Hash + Ord + Clone> CategoricalDataDrift<T> {
     /// Runtime labels not seen in the baseline are accumulated in the "other" bin.
     ///
     /// Returns [`DriftError::EmptyRuntimeData`] if `runtime_data` is empty.
-    pub fn compute_drift_multiple_criteria(
+    pub fn compute_drift_multiple_criteria<'a, Q, I>(
         &mut self,
-        runtime_data: &[T],
+        runtime_data: I,
         drift_types: &[DataDriftType],
-    ) -> Result<Vec<f64>, DriftError> {
+    ) -> Result<Vec<f64>, DriftError>
+    where
+        T: Borrow<Q>,
+        Q: Hash + Eq + ?Sized + 'a,
+        I: IntoIterator<Item = &'a Q>,
+        I::IntoIter: ExactSizeIterator,
+    {
         self.build_rt_hist(runtime_data)?;
         let drift = drift_types
             .iter()
@@ -734,15 +749,23 @@ impl<T: Hash + Ord + Clone> CategoricalDataDrift<T> {
         Ok(drift)
     }
 
-    fn build_rt_hist(&mut self, runtime_data: &[T]) -> Result<(), DriftError> {
-        if runtime_data.is_empty() {
+    fn build_rt_hist<'a, Q, I>(&mut self, runtime_data: I) -> Result<(), DriftError>
+    where
+        T: Borrow<Q>,
+        Q: Hash + Eq + ?Sized + 'a,
+        I: IntoIterator<Item = &'a Q>,
+        I::IntoIter: ExactSizeIterator,
+    {
+        let rt_iter = runtime_data.into_iter();
+        if rt_iter.len() == 0_usize {
             return Err(DriftError::EmptyRuntimeData);
         }
-        for cat in runtime_data.iter() {
-            let i = self.baseline.get_bin(cat);
 
+        rt_iter.for_each(|cat| {
+            let i = self.baseline.get_bin(cat);
             self.rt_bins[i] += 1_f64;
-        }
+        });
+
         Ok(())
     }
 
@@ -755,7 +778,13 @@ impl<T: Hash + Ord + Clone> CategoricalDataDrift<T> {
     /// accumulated runtime bins are reset to zero.
     ///
     /// Returns [`DriftError::EmptyBaselineData`] if `new_baseline` is empty.
-    pub fn reset_baseline(&mut self, new_baseline: &[T]) -> Result<(), DriftError> {
+    pub fn reset_baseline<'a, Q, I>(&mut self, new_baseline: I) -> Result<(), DriftError>
+    where
+        T: Borrow<Q>,
+        Q: Ord + ToOwned<Owned = T> + ?Sized + 'a,
+        I: IntoIterator<Item = &'a Q>,
+        I::IntoIter: ExactSizeIterator,
+    {
         self.baseline.reset(new_baseline)?;
         let num_bins = self.baseline.baseline_bins.len();
 
@@ -842,16 +871,23 @@ impl<T: Hash + Ord + Clone> StreamingCategoricalDataDrift<T, FlushModeMark> {
     /// avoid reading the clock on every sample. Defaults to 86,400 seconds (24 hours).
     ///
     /// Returns [`DriftError::EmptyBaselineData`] if `baseline_data` is empty.
-    pub fn new_flush(
-        baseline_data: &[T],
+    pub fn new_flush<'a, Q, I>(
+        baseline_data: I,
         flush_size_opt: Option<u64>,
         flush_cadence_opt: Option<Duration>,
-    ) -> Result<StreamingCategoricalDataDrift<T, FlushModeMark>, DriftError> {
+    ) -> Result<StreamingCategoricalDataDrift<T, FlushModeMark>, DriftError>
+    where
+        T: Borrow<Q>,
+        Q: Ord + ToOwned<Owned = T> + ?Sized + 'a,
+        I: IntoIterator<Item = &'a Q>,
+        I::IntoIter: ExactSizeIterator,
+    {
         let baseline = BaselineCategoricalBins::new(baseline_data)?;
         let bl_hist_len = baseline.baseline_bins.len();
         let stream_bins: Vec<f64> = vec![0_f64; bl_hist_len];
         let size = flush_size_opt.unwrap_or(DEFAULT_MAX_STREAM_SIZE);
         let cadence = flush_cadence_opt.unwrap_or(Duration::new(DEFAULT_STREAM_FLUSH_CADENCE, 0));
+
         let mode = StreamModeInner::Flush {
             size: size as f64,
             cadence,
@@ -907,7 +943,11 @@ impl<T: Hash + Ord + Clone> StreamingCategoricalDataDrift<T, FlushModeMark> {
     /// Push a single label into the stream. A flush is triggered before the item is recorded
     /// if the flush size or cadence threshold has been reached, starting a fresh window.
     #[inline]
-    pub fn update_stream(&mut self, item: &T) {
+    pub fn update_stream<Q>(&mut self, item: &Q)
+    where
+        T: Borrow<Q>,
+        Q: Hash + Eq + ?Sized,
+    {
         let idx = self.baseline.get_bin(item);
         if self.mode.needs_flush(self.total_stream_size) {
             self.flush();
@@ -919,13 +959,20 @@ impl<T: Hash + Ord + Clone> StreamingCategoricalDataDrift<T, FlushModeMark> {
     /// Push a batch of labels into the stream. Each item is checked against flush thresholds
     /// individually, so a flush may occur mid-batch if the size threshold is crossed.
     ///
-    /// Returns [`DriftError::EmptyRuntimeData`] if the slice is empty.
-    pub fn update_stream_batch(&mut self, runtime_data: &[T]) -> Result<(), DriftError> {
-        if runtime_data.is_empty() {
+    /// Returns [`DriftError::EmptyRuntimeData`] if the batch is empty.
+    pub fn update_stream_batch<'a, Q, I>(&mut self, runtime_data: I) -> Result<(), DriftError>
+    where
+        T: Borrow<Q>,
+        Q: Hash + Eq + ?Sized + 'a,
+        I: IntoIterator<Item = &'a Q>,
+        I::IntoIter: ExactSizeIterator,
+    {
+        let rt_iter = runtime_data.into_iter();
+        if rt_iter.len() == 0_usize {
             return Err(DriftError::EmptyRuntimeData);
         }
 
-        for cat in runtime_data.iter() {
+        for cat in rt_iter {
             self.update_stream(cat)
         }
 
@@ -961,10 +1008,16 @@ impl<T: Hash + Ord + Clone> StreamingCategoricalDataDrift<T, DecayModeMark> {
     ///
     /// [`compute_drift`]: StreamingCategoricalDataDrift::compute_drift
     /// [`compute_drift_multiple_criteria`]: StreamingCategoricalDataDrift::compute_drift_multiple_criteria
-    pub fn new_decay(
-        baseline_data: &[T],
+    pub fn new_decay<'a, Q, I>(
+        baseline_data: I,
         half_life_opt: Option<NonZeroU64>,
-    ) -> Result<StreamingCategoricalDataDrift<T, DecayModeMark>, DriftError> {
+    ) -> Result<StreamingCategoricalDataDrift<T, DecayModeMark>, DriftError>
+    where
+        T: Borrow<Q>,
+        Q: Ord + ToOwned<Owned = T> + ?Sized + 'a,
+        I: IntoIterator<Item = &'a Q>,
+        I::IntoIter: ExactSizeIterator,
+    {
         let baseline = BaselineCategoricalBins::new(baseline_data)?;
         let bl_hist_len = baseline.baseline_bins.len();
         let stream_bins: Vec<f64> = vec![0_f64; bl_hist_len];
@@ -1035,8 +1088,8 @@ impl<T: Hash + Ord + Clone> StreamingCategoricalDataDrift<T, DecayModeMark> {
     #[inline]
     pub fn update_stream<Q>(&mut self, item: &Q)
     where
-        T: std::borrow::Borrow<Q>,
-        Q: Hash + Eq,
+        T: Borrow<Q>,
+        Q: Hash + Eq + ?Sized,
     {
         let idx = self.baseline.get_bin(item);
         self.stream_bins[idx] += 1_f64;
@@ -1045,17 +1098,20 @@ impl<T: Hash + Ord + Clone> StreamingCategoricalDataDrift<T, DecayModeMark> {
 
     /// Push a batch of labels into the stream.
     ///
-    /// Returns [`DriftError::EmptyRuntimeData`] if the slice is empty.
-    pub fn update_stream_batch<Q>(&mut self, runtime_data: &[Q]) -> Result<(), DriftError>
+    /// Returns [`DriftError::EmptyRuntimeData`] if the batch is empty.
+    pub fn update_stream_batch<'a, Q, I>(&mut self, runtime_data: I) -> Result<(), DriftError>
     where
-        T: std::borrow::Borrow<Q>,
-        Q: Hash + Eq,
+        T: Borrow<Q>,
+        Q: Hash + Eq + ?Sized + 'a,
+        I: IntoIterator<Item = &'a Q>,
+        I::IntoIter: ExactSizeIterator,
     {
-        if runtime_data.is_empty() {
+        let rt_iter = runtime_data.into_iter();
+        if rt_iter.len() == 0_usize {
             return Err(DriftError::EmptyRuntimeData);
         }
 
-        for cat in runtime_data.iter() {
+        for cat in rt_iter {
             self.update_stream(cat)
         }
 
@@ -1075,7 +1131,13 @@ impl<T: Hash + Ord + Clone, M: StreamingDataDriftMark> StreamingCategoricalDataD
     /// stream data is cleared and the flush timestamp is reset.
     ///
     /// Returns [`DriftError::EmptyBaselineData`] if `new_baseline` is empty.
-    pub fn reset_baseline(&mut self, new_baseline: &[T]) -> Result<(), DriftError> {
+    pub fn reset_baseline<'a, Q, I>(&mut self, new_baseline: I) -> Result<(), DriftError>
+    where
+        T: Borrow<Q>,
+        Q: Ord + ToOwned<Owned = T> + ?Sized + 'a,
+        I: IntoIterator<Item = &'a Q>,
+        I::IntoIter: ExactSizeIterator,
+    {
         self.baseline.reset(new_baseline)?;
         self.mode.perform_flush();
         self.init_stream_bins();

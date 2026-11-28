@@ -1,7 +1,8 @@
 use super::distribution::QuantileType;
 use crate::errors::DriftError;
 use ahash::{HashMap, HashMapExt};
-use std::cmp::Ordering;
+use std::borrow::Borrow;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::hash::Hash;
 
@@ -9,12 +10,33 @@ use std::hash::Hash;
 // size.
 #[inline]
 fn compute_new_hist_prob(num_items: usize, hist: &[f64]) -> Result<Vec<f64>, DriftError> {
-    let total_n = num_items as f64;
-    if total_n == 0_f64 {
+    if num_items == 0_usize {
         return Err(DriftError::EmptyRuntimeData);
     }
+
+    let total_n = num_items as f64;
     let bl_hist = hist.iter().map(|n| *n / total_n).collect::<Vec<f64>>();
     Ok(bl_hist)
+}
+
+/// Copy and sort the baseline data if the baseline slice is not sorted.
+fn sort_baseline_data(data: &[f64]) -> Result<Cow<'_, [f64]>, DriftError> {
+    if data.len() <= 1 {
+        return Err(DriftError::EmptyBaselineData);
+    }
+
+    // do not accept NaNs
+    if data.iter().any(|value| value.is_nan()) {
+        return Err(DriftError::NaNValueError);
+    }
+
+    if data.is_sorted() {
+        return Ok(Cow::Borrowed(data));
+    }
+
+    let mut sorted_baseline = data.to_vec();
+    sorted_baseline.sort_unstable_by(f64::total_cmp);
+    Ok(Cow::Owned(sorted_baseline))
 }
 
 // Break out baseline to have shared logic between the discrete and the streaming variants of drift
@@ -22,9 +44,9 @@ fn compute_new_hist_prob(num_items: usize, hist: &[f64]) -> Result<Vec<f64>, Dri
 // Also allows for more elegant composition of different usage
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct BaselineContinuousBins {
-    pub n_bins: usize,
-    pub bin_edges: Vec<f64>,
-    pub baseline_hist: Vec<f64>,
+    pub(crate) n_bins: usize,
+    pub(crate) bin_edges: Vec<f64>,
+    pub(crate) baseline_hist: Vec<f64>,
     q_type: QuantileType,
 }
 
@@ -35,7 +57,9 @@ impl BaselineContinuousBins {
         baseline_data: &[f64],
         quantile_resolution: QuantileType,
     ) -> Result<BaselineContinuousBins, DriftError> {
-        let sorted_baseline = Self::sort_baseline_data(baseline_data)?;
+        let baseline_data = sort_baseline_data(&baseline_data)?;
+        let sorted_baseline: &[f64] = baseline_data.as_ref();
+
         let n_bins = quantile_resolution.compute_num_bins(&sorted_baseline);
         let mut obj = BaselineContinuousBins {
             n_bins,
@@ -46,21 +70,6 @@ impl BaselineContinuousBins {
 
         obj.init_baseline_hist(&sorted_baseline)?;
         Ok(obj)
-    }
-
-    fn sort_baseline_data(data: &[f64]) -> Result<Vec<f64>, DriftError> {
-        if data.len() <= 1 {
-            return Err(DriftError::EmptyBaselineData);
-        }
-
-        // do not accept NaNs
-        if data.iter().any(|value| value.is_nan()) {
-            return Err(DriftError::NaNValueError);
-        }
-
-        let mut sorted_baseline = data.to_vec();
-        sorted_baseline.sort_by(|a, b| a.partial_cmp(b).unwrap_or(Ordering::Equal));
-        Ok(sorted_baseline)
     }
 
     // init method moved out of constructor to be reusable across new initialization as well as
@@ -159,7 +168,9 @@ impl BaselineContinuousBins {
 
     // call into init method
     pub(crate) fn reset(&mut self, baseline_data: &[f64]) -> Result<(), DriftError> {
-        let sorted_baseline = Self::sort_baseline_data(baseline_data)?;
+        let baseline_data = sort_baseline_data(&baseline_data)?;
+        let sorted_baseline: &[f64] = baseline_data.as_ref();
+
         self.n_bins = self.q_type.compute_num_bins(&sorted_baseline);
         self.init_baseline_hist(&sorted_baseline)?;
         Ok(())
@@ -188,7 +199,13 @@ pub(crate) struct BaselineCategoricalBins<T: Hash + Ord + Clone> {
 
 impl<T: Hash + Ord + Clone> BaselineCategoricalBins<T> {
     // bins and index map, allocated bins, fill histogram with counts.
-    pub(crate) fn new(baseline_data: &[T]) -> Result<BaselineCategoricalBins<T>, DriftError> {
+    pub(crate) fn new<'a, Q, I>(baseline_data: I) -> Result<BaselineCategoricalBins<T>, DriftError>
+    where
+        T: Borrow<Q>,
+        Q: Ord + ToOwned<Owned = T> + ?Sized + 'a,
+        I: IntoIterator<Item = &'a Q>,
+        I::IntoIter: ExactSizeIterator,
+    {
         let idx_map: HashMap<T, usize> = HashMap::new();
         let mut this = BaselineCategoricalBins {
             idx_map,
@@ -204,8 +221,8 @@ impl<T: Hash + Ord + Clone> BaselineCategoricalBins<T> {
     /// "other" bucket.
     pub(crate) fn get_bin<Q>(&self, key: &Q) -> usize
     where
-        T: std::borrow::Borrow<Q>,
-        Q: Hash + Eq,
+        T: Borrow<Q>,
+        Q: Hash + Eq + ?Sized,
     {
         if let Some(idx) = self.idx_map.get(key) {
             *idx
@@ -224,34 +241,53 @@ impl<T: Hash + Ord + Clone> BaselineCategoricalBins<T> {
 
     /// Common methods to define bins. Used both at construction and when baseline bins are
     /// redefined.
-    fn define_bins(&mut self, baseline_data: &[T]) -> Result<(), DriftError> {
-        if baseline_data.is_empty() {
+    fn define_bins<'a, Q, I>(&mut self, baseline_data: I) -> Result<(), DriftError>
+    where
+        T: Borrow<Q>,
+        Q: Ord + ToOwned<Owned = T> + ?Sized + 'a,
+        I: IntoIterator<Item = &'a Q>,
+        I::IntoIter: ExactSizeIterator,
+    {
+        let bl_iter = baseline_data.into_iter();
+        let size = bl_iter.len();
+        if size == 0 {
             return Err(DriftError::EmptyBaselineData);
         }
-        let n = baseline_data.len() as f64;
+
+        let n = size as f64;
         self.idx_map.clear();
 
         let mut initial_bins: BTreeMap<T, f64> = BTreeMap::new();
-        for cat in baseline_data.iter() {
+        bl_iter.for_each(|cat| {
+            // Lazily allocate new slots for new unique valies observed in the baseline population.
             if let Some(count) = initial_bins.get_mut(cat) {
                 *count += 1_f64;
             } else {
-                initial_bins.insert(cat.clone(), 1_f64);
-            }
-        }
+                initial_bins.insert(cat.to_owned(), 1_f64);
+            };
+        });
 
         // Preallocate space for cardinatity of the dataset + 1
         // The additional bin is reserved for data values not observed in the baseline dataset
         self.baseline_bins = vec![0_f64; initial_bins.len() + 1_usize];
-        for (i, (key, count)) in initial_bins.into_iter().enumerate() {
-            self.idx_map.insert(key, i);
-            self.baseline_bins[i] = count / n;
-        }
+        initial_bins
+            .into_iter()
+            .enumerate()
+            .for_each(|(i, (key, count))| {
+                self.idx_map.insert(key, i);
+                self.baseline_bins[i] = count / n;
+            });
         Ok(())
     }
 
     /// Redefine the baseline.
-    pub(crate) fn reset(&mut self, baseline_data: &[T]) -> Result<(), DriftError> {
+    pub(crate) fn reset<'a, Q, I>(&mut self, baseline_data: I) -> Result<(), DriftError>
+    where
+        T: Borrow<Q>,
+        Q: Ord + ToOwned<Owned = T> + ?Sized + 'a,
+        I: IntoIterator<Item = &'a Q>,
+        I::IntoIter: ExactSizeIterator,
+    {
         self.define_bins(baseline_data)
     }
 }

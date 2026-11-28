@@ -23,6 +23,9 @@ pub(crate) mod py_types_handler {
 
     const DEFAULT_DISTRIBUTION_TYPE_HEURISTIC: f32 = 0.05;
     const CARDINALITY_MIN: usize = 3;
+
+    /// Heuristic for the ratio of unique examples to total examples to determine whether a
+    /// distribution is continuous or categorical, when the type is ambiguous.
     static DISTRIBUTION_TYPE_HEURISTIC: OnceLock<f32> = OnceLock::new();
 
     fn get_dist_type_heuristic() -> f32 {
@@ -34,10 +37,11 @@ pub(crate) mod py_types_handler {
         }))
     }
 
-    /// pyo3 offers a [PyBackedStr] implementation to reference a Python string.
-    /// This is cheaper than accepting a [Vec<String>] across the FFI boundary.
-    pub(crate) fn coerce_py_str(py_str: &[PyBackedStr]) -> Vec<&str> {
-        py_str.iter().map(|s| &*s.as_ref()).collect()
+    /// Borrow each [PyBackedStr] as a `&str` without collecting, yielding an [ExactSizeIterator]
+    /// for downstream APIs.
+    #[inline]
+    pub(crate) fn py_str_iter(py_str: &[PyBackedStr]) -> impl ExactSizeIterator<Item = &str> {
+        py_str.iter().map(|s| &**s)
     }
 
     pub(crate) fn map_py_str_enum<'a, T>(keys: &'a [PyBackedStr]) -> Result<Vec<T>, T::Error>

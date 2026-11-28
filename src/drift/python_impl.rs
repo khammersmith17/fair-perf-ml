@@ -58,11 +58,11 @@ pub(crate) mod py_api {
         drift_metrics: Vec<PyBackedStr>,
     ) -> PyResult<Vec<f64>> {
         let drift_m = py_types_handler::map_py_str_enum::<DataDriftType>(&drift_metrics)?;
-        let bl_str = py_types_handler::coerce_py_str(&baseline);
-        let c_str = py_types_handler::coerce_py_str(&candidate);
 
         Ok(compute_drift_categorical_distribution(
-            &bl_str, &c_str, &drift_m,
+            py_types_handler::py_str_iter(&baseline),
+            py_types_handler::py_str_iter(&candidate),
+            &drift_m,
         )?)
     }
 
@@ -407,8 +407,9 @@ pub(crate) mod py_api {
         /// Construct from a baseline dataset of string labels.
         #[new]
         #[pyo3(signature = (baseline_data))]
-        fn new(baseline_data: Vec<String>) -> PyResult<PyCategoricalDataDrift> {
-            let inner: CategoricalDataDrift<String> = CategoricalDataDrift::new(&baseline_data)?;
+        fn new(baseline_data: Vec<PyBackedStr>) -> PyResult<PyCategoricalDataDrift> {
+            let inner: CategoricalDataDrift<String> =
+                CategoricalDataDrift::new(py_types_handler::py_str_iter(&baseline_data))?;
             Ok(Self { inner })
         }
 
@@ -418,28 +419,32 @@ pub(crate) mod py_api {
         /// `"WassersteinDistance"`, `"KullbackLeibler"`.
         fn compute_drift(
             &mut self,
-            runtime_data: Vec<String>,
+            runtime_data: Vec<PyBackedStr>,
             drift_type: PyBackedStr,
         ) -> PyResult<f64> {
             let drift_t = DataDriftType::try_from(&drift_type)?;
-            Ok(self.inner.compute_drift(&runtime_data, drift_t)?)
+            Ok(self
+                .inner
+                .compute_drift(py_types_handler::py_str_iter(&runtime_data), drift_t)?)
         }
 
         fn compute_drift_mutliple_criteria(
             &mut self,
-            runtime_data: Vec<String>,
+            runtime_data: Vec<PyBackedStr>,
             drift_types: Vec<PyBackedStr>,
         ) -> PyResult<Vec<f64>> {
             let drift_t = py_types_handler::map_py_str_enum::<DataDriftType>(&drift_types)?;
-            Ok(self
-                .inner
-                .compute_drift_multiple_criteria(&runtime_data, &drift_t)?)
+            Ok(self.inner.compute_drift_multiple_criteria(
+                py_types_handler::py_str_iter(&runtime_data),
+                &drift_t,
+            )?)
         }
 
         /// Replace the baseline with a new set of labels, recomputing the distribution.
         #[pyo3(signature = (new_baseline))]
-        fn reset_baseline(&mut self, new_baseline: Vec<String>) -> PyResult<()> {
-            self.inner.reset_baseline(&new_baseline)?;
+        fn reset_baseline(&mut self, new_baseline: Vec<PyBackedStr>) -> PyResult<()> {
+            self.inner
+                .reset_baseline(py_types_handler::py_str_iter(&new_baseline))?;
             Ok(())
         }
 
@@ -475,14 +480,17 @@ pub(crate) mod py_api {
         /// triggers the flush. Defaults to 86,400 (24 hours).
         #[new]
         fn new(
-            baseline_data: Vec<String>,
+            baseline_data: Vec<PyBackedStr>,
             flush_rate: Option<u64>,
             flush_cadence: Option<u64>,
         ) -> PyResult<PyStreamingCategoricalDataDriftFlush> {
             let cadence: Option<Duration> = flush_cadence.map(|c| Duration::new(c, 0));
 
-            let inner =
-                StreamingCategoricalDataDrift::new_flush(&baseline_data, flush_rate, cadence)?;
+            let inner = StreamingCategoricalDataDrift::new_flush(
+                py_types_handler::py_str_iter(&baseline_data),
+                flush_rate,
+                cadence,
+            )?;
 
             Ok(Self { inner })
         }
@@ -511,22 +519,24 @@ pub(crate) mod py_api {
 
         /// Replace the baseline distribution with a new set of labels and clear the stream.
         #[pyo3(signature = (new_baseline))]
-        fn reset_baseline(&mut self, new_baseline: Vec<String>) -> PyResult<()> {
-            self.inner.reset_baseline(&new_baseline)?;
+        fn reset_baseline(&mut self, new_baseline: Vec<PyBackedStr>) -> PyResult<()> {
+            self.inner
+                .reset_baseline(py_types_handler::py_str_iter(&new_baseline))?;
             Ok(())
         }
 
         /// Add a batch of runtime labels to the stream buffer.
         #[pyo3(signature = (runtime_data))]
-        fn update_stream_batch(&mut self, runtime_data: Vec<String>) -> PyResult<()> {
-            self.inner.update_stream_batch(&runtime_data)?;
+        fn update_stream_batch(&mut self, runtime_data: Vec<PyBackedStr>) -> PyResult<()> {
+            self.inner
+                .update_stream_batch(py_types_handler::py_str_iter(&runtime_data))?;
             Ok(())
         }
 
         /// Add a single runtime label to the stream buffer.
         #[pyo3(signature = (runtime_example))]
-        fn update_stream(&mut self, runtime_example: String) {
-            self.inner.update_stream(&runtime_example);
+        fn update_stream(&mut self, runtime_example: PyBackedStr) {
+            self.inner.update_stream(&*runtime_example);
         }
 
         /// Flush the stream, resetting accumulated runtime label counts.
@@ -584,7 +594,7 @@ pub(crate) mod py_api {
         /// sample's contribution is halved after 24 hours worth of `compute_drift` calls.
         #[new]
         fn new(
-            baseline_data: Vec<String>,
+            baseline_data: Vec<PyBackedStr>,
             half_life_opt: Option<u64>,
         ) -> PyResult<PyStreamingCategoricalDataDriftDecay> {
             let half_life: Option<NonZeroU64> = if let Some(half_life_raw) = half_life_opt {
@@ -592,7 +602,10 @@ pub(crate) mod py_api {
             } else {
                 None
             };
-            let inner = StreamingCategoricalDataDrift::new_decay(&baseline_data, half_life)?;
+            let inner = StreamingCategoricalDataDrift::new_decay(
+                py_types_handler::py_str_iter(&baseline_data),
+                half_life,
+            )?;
 
             Ok(Self { inner })
         }
@@ -620,22 +633,24 @@ pub(crate) mod py_api {
 
         /// Replace the baseline distribution with a new set of labels and clear the stream.
         #[pyo3(signature = (new_baseline))]
-        fn reset_baseline(&mut self, new_baseline: Vec<String>) -> PyResult<()> {
-            self.inner.reset_baseline(&new_baseline)?;
+        fn reset_baseline(&mut self, new_baseline: Vec<PyBackedStr>) -> PyResult<()> {
+            self.inner
+                .reset_baseline(py_types_handler::py_str_iter(&new_baseline))?;
             Ok(())
         }
 
         /// Add a batch of runtime labels to the stream buffer.
         #[pyo3(signature = (runtime_data))]
-        fn update_stream_batch(&mut self, runtime_data: Vec<String>) -> PyResult<()> {
-            self.inner.update_stream_batch(&runtime_data)?;
+        fn update_stream_batch(&mut self, runtime_data: Vec<PyBackedStr>) -> PyResult<()> {
+            self.inner
+                .update_stream_batch(py_types_handler::py_str_iter(&runtime_data))?;
             Ok(())
         }
 
         /// Add a single runtime label to the stream buffer.
         #[pyo3(signature = (runtime_example))]
-        fn update_stream(&mut self, runtime_example: String) {
-            self.inner.update_stream(&runtime_example);
+        fn update_stream(&mut self, runtime_example: PyBackedStr) {
+            self.inner.update_stream(&*runtime_example);
         }
 
         /// Effective sample count after decay weighting.
