@@ -8,6 +8,7 @@ pub(crate) mod py_api {
     use std::time::Duration;
 
     use crate::{
+        data_handler::py_types_handler,
         drift::{
             compute_drift_categorical_distribution, compute_drift_continuous_distribution,
             data_drift::{
@@ -55,17 +56,19 @@ pub(crate) mod py_api {
 
     #[pyfunction]
     pub(crate) fn py_compute_drift_categorical_distribution(
-        baseline: Vec<String>,
-        candidate: Vec<String>,
+        baseline: Vec<PyBackedStr>,
+        candidate: Vec<PyBackedStr>,
         drift_metrics: Vec<String>,
     ) -> PyResult<Vec<f64>> {
         let mut drift_m = Vec::with_capacity(drift_metrics.len());
+        let bl_str = py_types_handler::coerce_py_str(&baseline);
+        let c_str = py_types_handler::coerce_py_str(&candidate);
         for m in drift_metrics.iter() {
             drift_m.push(DataDriftType::try_from(m.as_str())?);
         }
 
         Ok(compute_drift_categorical_distribution(
-            &baseline, &candidate, &drift_m,
+            &bl_str, &c_str, &drift_m,
         )?)
     }
 
@@ -179,13 +182,13 @@ pub(crate) mod py_api {
         #[pyo3(signature = (baseline_data, quantile_type_str, flush_rate_opt, flush_cadence_opt))]
         fn new<'py>(
             baseline_data: PyReadonlyArray1<'py, f64>,
-            quantile_type_str: Option<String>,
+            quantile_type_str: Option<PyBackedStr>,
             flush_rate_opt: Option<u64>,
             flush_cadence_opt: Option<u64>,
         ) -> PyResult<PyStreamingContinuousDataDriftFlush> {
             let baseline_slice = baseline_data.as_slice()?;
             let qtype_opt: Option<QuantileType> = if let Some(ref qtype_str) = quantile_type_str {
-                Some(QuantileType::try_from(qtype_str.as_str())?)
+                Some(QuantileType::try_from(qtype_str)?)
             } else {
                 None
             };
@@ -217,13 +220,9 @@ pub(crate) mod py_api {
         #[pyo3(signature = (drift_types))]
         fn compute_drift_multiple_criteria(
             &mut self,
-            drift_types: Vec<String>,
+            drift_types: Vec<PyBackedStr>,
         ) -> PyResult<Vec<f64>> {
-            let mut drift_t = Vec::with_capacity(drift_types.len());
-            for dt in drift_types.iter() {
-                drift_t.push(DataDriftType::try_from(dt.as_str())?);
-            }
-
+            let drift_t = py_types_handler::map_py_str_enum::<DataDriftType>(&drift_types)?;
             Ok(self.inner.compute_drift_multiple_criteria(&drift_t)?)
         }
 
@@ -315,12 +314,12 @@ pub(crate) mod py_api {
         #[pyo3(signature = (baseline_data, quantile_type_str, decay_opt))]
         fn new<'py>(
             baseline_data: PyReadonlyArray1<'py, f64>,
-            quantile_type_str: Option<String>,
+            quantile_type_str: Option<PyBackedStr>,
             decay_opt: Option<u64>,
         ) -> PyResult<PyStreamingContinuousDataDriftDecay> {
             let baseline_slice = baseline_data.as_slice()?;
             let qtype_opt: Option<QuantileType> = if let Some(ref qtype_str) = quantile_type_str {
-                Some(QuantileType::try_from(qtype_str.as_str())?)
+                Some(QuantileType::try_from(qtype_str)?)
             } else {
                 None
             };
@@ -338,8 +337,8 @@ pub(crate) mod py_api {
         /// `drift_type` must be one of: `"JensenShannon"`, `"PopulationStabilityIndex"`,
         /// `"WassersteinDistance"`, `"KullbackLeibler"`.
         #[pyo3(signature = (drift_type))]
-        fn compute_drift(&mut self, drift_type: String) -> PyResult<f64> {
-            let drift_t = DataDriftType::try_from(drift_type.as_str())?;
+        fn compute_drift(&mut self, drift_type: PyBackedStr) -> PyResult<f64> {
+            let drift_t = DataDriftType::try_from(&drift_type)?;
             Ok(self.inner.compute_drift(drift_t)?)
         }
 
@@ -348,13 +347,9 @@ pub(crate) mod py_api {
         #[pyo3(signature = (drift_types))]
         fn compute_drift_multiple_criteria(
             &mut self,
-            drift_types: Vec<String>,
+            drift_types: Vec<PyBackedStr>,
         ) -> PyResult<Vec<f64>> {
-            let mut drift_t = Vec::with_capacity(drift_types.len());
-            for dt in drift_types.iter() {
-                drift_t.push(DataDriftType::try_from(dt.as_str())?);
-            }
-
+            let drift_t = py_types_handler::map_py_str_enum::<DataDriftType>(&drift_types)?;
             Ok(self.inner.compute_drift_multiple_criteria(&drift_t)?)
         }
 
@@ -422,7 +417,7 @@ pub(crate) mod py_api {
         #[new]
         #[pyo3(signature = (baseline_data))]
         fn new(baseline_data: Vec<String>) -> PyResult<PyCategoricalDataDrift> {
-            let inner = CategoricalDataDrift::new(&baseline_data)?;
+            let inner: CategoricalDataDrift<String> = CategoricalDataDrift::new(&baseline_data)?;
             Ok(Self { inner })
         }
 
@@ -442,12 +437,9 @@ pub(crate) mod py_api {
         fn compute_drift_mutliple_criteria(
             &mut self,
             runtime_data: Vec<String>,
-            drift_types: Vec<String>,
+            drift_types: Vec<PyBackedStr>,
         ) -> PyResult<Vec<f64>> {
-            let mut drift_t = Vec::with_capacity(drift_types.len());
-            for dt in drift_types {
-                drift_t.push(DataDriftType::try_from(dt.as_str())?);
-            }
+            let drift_t = py_types_handler::map_py_str_enum::<DataDriftType>(&drift_types)?;
             Ok(self
                 .inner
                 .compute_drift_multiple_criteria(&runtime_data, &drift_t)?)

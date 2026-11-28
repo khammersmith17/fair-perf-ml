@@ -9,6 +9,7 @@ pub(crate) mod py_types_handler {
     };
     use pyo3::exceptions::PyTypeError;
     use pyo3::prelude::*;
+    use pyo3::pybacked::PyBackedStr;
     use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyString};
     use std::collections::HashMap;
     use std::env;
@@ -31,6 +32,23 @@ pub(crate) mod py_types_handler {
                 .and_then(|v| v.parse::<f32>().ok())
                 .unwrap_or(DEFAULT_DISTRIBUTION_TYPE_HEURISTIC)
         }))
+    }
+
+    /// pyo3 offers a [PyBackedStr] implementation to reference a Python string.
+    /// This is cheaper than accepting a [Vec<String>] across the FFI boundary.
+    pub(crate) fn coerce_py_str(py_str: &[PyBackedStr]) -> Vec<&str> {
+        py_str.iter().map(|s| &*s.as_ref()).collect()
+    }
+
+    pub(crate) fn map_py_str_enum<'a, T>(keys: &'a [PyBackedStr]) -> Result<Vec<T>, T::Error>
+    where
+        T: TryFrom<&'a PyBackedStr>,
+    {
+        let mut result: Vec<T> = Vec::with_capacity(keys.len());
+        for key in keys.iter() {
+            result.push(T::try_from(key)?);
+        }
+        Ok(result)
     }
 
     // Coerce analysis/runtime report into Python Dictionary

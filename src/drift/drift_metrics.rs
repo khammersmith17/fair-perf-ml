@@ -31,6 +31,21 @@ impl TryFrom<&str> for DataDriftType {
     }
 }
 
+#[cfg(feature = "python")]
+impl TryFrom<&pyo3::pybacked::PyBackedStr> for DataDriftType {
+    type Error = crate::errors::DriftError;
+    fn try_from(py_val: &pyo3::pybacked::PyBackedStr) -> Result<Self, Self::Error> {
+        let val = &*py_val.as_ref();
+        match val {
+            "JensenShannon" => Ok(Self::JensenShannon),
+            "PopulationStabilityIndex" => Ok(Self::PopulationStabilityIndex),
+            "WassersteinDistance" => Ok(Self::WassersteinDistance),
+            "KullbackLeibler" => Ok(Self::KullbackLeibler),
+            _ => Err(Self::Error::UnsupportedDriftType),
+        }
+    }
+}
+
 /// Trait that defines common behavior required to compute drift metrics.
 /// When additional drift criteria is added, this may be built upon. Behavior should not be removed
 /// for backward compatibility later.
