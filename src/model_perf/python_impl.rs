@@ -15,7 +15,6 @@ pub(crate) mod py_api {
     };
     use numpy::PyUntypedArray;
     use pyo3::{
-        exceptions::PyValueError,
         prelude::*,
         pybacked::PyBackedStr,
         types::{IntoPyDict, PyDict},
@@ -145,8 +144,8 @@ pub(crate) mod py_api {
         y_true_src: &Bound<'_, PyUntypedArray>,
         y_pred_src: &Bound<'_, PyUntypedArray>,
     ) -> Result<(Vec<f32>, Vec<f32>), PyErr> {
-        let y_true: Vec<f32> = convert_f32(py, y_true_src, determine_type(py, y_true_src))?;
-        let y_pred: Vec<f32> = convert_f32(py, y_pred_src, determine_type(py, y_pred_src))?;
+        let y_true: Vec<f32> = convert_f32(py, y_true_src, determine_type(py, y_true_src)?)?;
+        let y_pred: Vec<f32> = convert_f32(py, y_pred_src, determine_type(py, y_pred_src)?)?;
         Ok((y_true, y_pred))
     }
 
@@ -160,13 +159,13 @@ pub(crate) mod py_api {
         // applying labels as usize
 
         match passed_type {
-            PassedType::Float => {
+            PassedType::Float(_) => {
                 for item in arr.try_iter()? {
                     let data = item?.extract::<f64>()? as f32;
                     data_container.push(data);
                 }
             }
-            PassedType::Integer => {
+            PassedType::Integer(_) => {
                 for item in arr.try_iter()? {
                     let data = item?.extract::<f32>()?;
                     data_container.push(data)
@@ -184,9 +183,7 @@ pub(crate) mod py_api {
         y_true_src: &Bound<'_, PyUntypedArray>,
         y_pred_src: &Bound<'_, PyUntypedArray>,
     ) -> PyResult<Bound<'py, PyDict>> {
-        let Ok((y_true, y_pred)) = validate_and_cast_regression(py, y_true_src, y_pred_src) else {
-            return Err(PyValueError::new_err("Invalid types passed"));
-        };
+        let (y_true, y_pred) = validate_and_cast_regression(py, y_true_src, y_pred_src)?;
         let report = model_perf_linear_regression_analysis(&y_true, &y_pred)?;
         Ok(report_to_py_dict(py, report))
     }
@@ -199,10 +196,10 @@ pub(crate) mod py_api {
         y_pred_src: &Bound<'py, PyUntypedArray>,
     ) -> PyResult<Bound<'py, PyDict>> {
         // coerce py types
-        let true_type = determine_type(py, y_true_src);
+        let true_type = determine_type(py, y_true_src)?;
         let y_true = convert_f32(py, y_true_src, true_type)?;
 
-        let pred_type = determine_type(py, y_pred_src);
+        let pred_type = determine_type(py, y_pred_src)?;
         let y_pred = convert_f32(py, y_pred_src, pred_type)?;
 
         let report = model_perf_binary_classification_analysis(&y_true, &y_pred, 1_f32)?;
@@ -219,9 +216,9 @@ pub(crate) mod py_api {
         threshold: f32,
     ) -> PyResult<Bound<'py, PyDict>> {
         // coerce py types
-        let true_type: PassedType = determine_type(py, y_true_src);
+        let true_type: PassedType = determine_type(py, y_true_src)?;
         let y_true = convert_f32(py, y_true_src, true_type)?;
-        let pred_type = determine_type(py, y_pred_src);
+        let pred_type = determine_type(py, y_pred_src)?;
         let y_proba = convert_f32(py, y_pred_src, pred_type)?;
         let report = model_perf_logistic_regression_analysis(&y_true, &y_proba, threshold)?;
         Ok(report_to_py_dict(py, report))

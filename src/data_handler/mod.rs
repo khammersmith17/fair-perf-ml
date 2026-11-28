@@ -5,19 +5,21 @@ pub(crate) mod py_types_handler {
     use crate::errors::BiasError;
     use crate::metrics::py_ml_metric::PyMachineLearningMetric;
     use numpy::{
-        array as np_array, dtype, PyArrayDescrMethods, PyUntypedArray, PyUntypedArrayMethods,
+        dtype, PyArray1, PyArrayDescrMethods, PyArrayMethods, PyUntypedArray, PyUntypedArrayMethods,
     };
     use pyo3::exceptions::PyTypeError;
     use pyo3::prelude::*;
     use pyo3::pybacked::PyBackedStr;
     use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyString};
-    use std::collections::HashMap;
+    use std::collections::{HashMap, HashSet};
     use std::env;
     use std::sync::OnceLock;
 
-    pub(crate) type I8NpArray1<'a> = Bound<'a, np_array::PyArray1<i8>>;
-    pub(crate) type I32NpArray1<'a> = Bound<'a, np_array::PyArray1<i32>>;
-    pub(crate) type F32NpArray1<'a> = Bound<'a, np_array::PyArray1<f32>>;
+    pub(crate) type PyI8NpArray1<'a> = Bound<'a, PyArray1<i8>>;
+    pub(crate) type PyI32NpArray1<'a> = Bound<'a, PyArray1<i32>>;
+    pub(crate) type PyF32NpArray1<'a> = Bound<'a, PyArray1<f32>>;
+
+    type BoolNpArray1<'a> = PyArray1<bool>;
 
     pub type PyDictResult<'py> = PyResult<Bound<'py, PyDict>>;
 
@@ -96,10 +98,7 @@ pub(crate) mod py_types_handler {
                 Ok(seg_crit.generate_labeled_array(&copied_data))
             }
             (None, Some(label), None) => {
-                let Ok(copied_data) = copy_into_rust_type::<String>(data) else {
-                    return Err(BiasError::BiasConfigError);
-                };
-                Ok(apply_label_discrete(&copied_data, &label))
+                apply_label_string(&data, &label).map_err(|_| BiasError::BiasConfigError)
             }
             _ => Err(BiasError::BiasConfigError),
         }
@@ -118,22 +117,21 @@ pub(crate) mod py_types_handler {
     // Acknowledging that this is not canonical.
     #[allow(clippy::non_canonical_partial_ord_impl)]
     impl PartialOrd for OrderedFloat {
-        /// None will ever be returned here. The only time the interanl floating point values are
-        /// comapred here is when it is validated that neither are NaN.
         fn partial_cmp(&self, other: &Self) -> Option<std::cmp::Ordering> {
-            match (self.0.is_nan(), other.0.is_nan()) {
-                (true, true) => Some(std::cmp::Ordering::Equal),
-                (true, false) => Some(std::cmp::Ordering::Greater),
-                (false, true) => Some(std::cmp::Ordering::Less),
-                (false, false) => self.0.partial_cmp(&other.0),
-            }
+            Some(self.cmp(other))
         }
     }
 
     impl Ord for OrderedFloat {
         fn cmp(&self, other: &Self) -> std::cmp::Ordering {
-            // The PartialOrd implmenetation does not present a case where None is returned.
-            self.partial_cmp(other).unwrap()
+            // Implementation of ordered_float.
+            match (self.0.is_nan(), other.0.is_nan()) {
+                (true, true) => std::cmp::Ordering::Equal,
+                (true, false) => std::cmp::Ordering::Greater,
+                (false, true) => std::cmp::Ordering::Less,
+                // Guaranteed to be ordered.
+                (false, false) => self.0.partial_cmp(&other.0).unwrap(),
+            }
         }
     }
 
@@ -146,9 +144,27 @@ pub(crate) mod py_types_handler {
     }
 
     #[derive(PartialEq)]
-    pub enum PassedType {
-        Float,
-        Integer,
+    pub(crate) enum FpType {
+        F32,
+        F64,
+    }
+
+    #[derive(PartialEq)]
+    pub(crate) enum IntType {
+        I8,
+        I16,
+        I32,
+        I64,
+        U8,
+        U16,
+        U32,
+        U64,
+    }
+
+    #[derive(PartialEq)]
+    pub(crate) enum PassedType {
+        Float(FpType),
+        Integer(IntType),
         String,
         Bool,
     }
@@ -156,37 +172,55 @@ pub(crate) mod py_types_handler {
     /// Utility to extract the type from a PyUntypedArray to work with the dyanmic typed semantics
     /// in Python. Here we attempt to extract the type so we can then generate a Rust data
     /// container that is owned from the data passed by the Python wrapper function.
-    pub(crate) fn determine_type(py: Python<'_>, array: &Bound<'_, PyUntypedArray>) -> PassedType {
+    ///
+    /// Array should have a single type, given numpy backing.
+    ///
+    /// Returns a `TypeError` for dtypes outside of native-endian bool, integer, and floating point
+    /// primitives, numpy unicode strings, and object arrays.
+    pub(crate) fn determine_type(
+        py: Python<'_>,
+        array: &Bound<'_, PyUntypedArray>,
+    ) -> PyResult<PassedType> {
         let element_type = array.dtype();
 
-        // Accepted types here are basic primitives, other "object" types are not supported.
-        if element_type.is_equiv_to(&dtype::<f64>(py)) | element_type.is_equiv_to(&dtype::<f32>(py))
-        {
-            PassedType::Float
-        } else if element_type.is_equiv_to(&dtype::<i8>(py))
-            | element_type.is_equiv_to(&dtype::<i16>(py))
-            | element_type.is_equiv_to(&dtype::<i32>(py))
-            | element_type.is_equiv_to(&dtype::<i64>(py))
-            | element_type.is_equiv_to(&dtype::<u8>(py))
-            | element_type.is_equiv_to(&dtype::<u16>(py))
-            | element_type.is_equiv_to(&dtype::<u32>(py))
-            | element_type.is_equiv_to(&dtype::<u64>(py))
-        {
-            PassedType::Integer
+        // Accepted types here are basic primitives, unicode strings, and object arrays.
+        let passed_type = if element_type.is_equiv_to(&dtype::<f64>(py)) {
+            PassedType::Float(FpType::F64)
+        } else if element_type.is_equiv_to(&dtype::<f32>(py)) {
+            PassedType::Float(FpType::F32)
+        // Signed or unsigned integers.
+        } else if element_type.is_equiv_to(&dtype::<i8>(py)) {
+            PassedType::Integer(IntType::I8)
+        } else if element_type.is_equiv_to(&dtype::<i16>(py)) {
+            PassedType::Integer(IntType::I16)
+        } else if element_type.is_equiv_to(&dtype::<i32>(py)) {
+            PassedType::Integer(IntType::I32)
+        } else if element_type.is_equiv_to(&dtype::<i64>(py)) {
+            PassedType::Integer(IntType::I64)
+        } else if element_type.is_equiv_to(&dtype::<u8>(py)) {
+            PassedType::Integer(IntType::U8)
+        } else if element_type.is_equiv_to(&dtype::<u16>(py)) {
+            PassedType::Integer(IntType::U16)
+        } else if element_type.is_equiv_to(&dtype::<u32>(py)) {
+            PassedType::Integer(IntType::U32)
+        } else if element_type.is_equiv_to(&dtype::<u64>(py)) {
+            PassedType::Integer(IntType::U64)
         } else if element_type.is_equiv_to(&dtype::<bool>(py)) {
             PassedType::Bool
-        } else {
+        // numpy unicode ('U') and object ('O') arrays are handled as strings.
+        } else if matches!(element_type.kind(), b'U' | b'O') {
             PassedType::String
-        }
+        } else {
+            return Err(PyTypeError::new_err(format!(
+                "Unsupported array dtype: {element_type}"
+            )));
+        };
+        Ok(passed_type)
     }
 
-    fn is_discrete_dist(cardinality: usize, n: usize) -> bool {
-        if cardinality <= CARDINALITY_MIN {
-            return true;
-        }
+    fn get_discrete_bound(n: usize) -> usize {
         let thres = get_dist_type_heuristic();
-        let ratio: f32 = cardinality as f32 / n as f32;
-        ratio <= thres
+        ((f64::from(thres) * n as f64) as usize).max(CARDINALITY_MIN)
     }
 
     fn copy_into_rust_type<'py, T: Clone + FromPyObject<'py>>(
@@ -199,81 +233,169 @@ pub(crate) mod py_types_handler {
         Ok(copied_data)
     }
 
-    // Utility to resolve the number of unique values in the dataset passed to determine which
-    // labeling logic to dispatch to. Takes in a closure to map the values to an OrderedFloat so the data
-    // can be hashed into a HashSet. OrderedFloat is used to allow for the precision of floating
-    // point values.
-    fn resolve_num_unique_values<T>(arr: &[T], f: &dyn Fn(&T) -> OrderedFloat) -> usize {
-        let arr_set: std::collections::HashSet<OrderedFloat> =
-            arr.iter().map(|v| (*f)(v)).collect();
-        arr_set.len()
-    }
-
+    #[inline]
     fn generate_type_err() -> PyErr {
         PyTypeError::new_err("Data passed in is of hetergeneous types")
     }
 
     #[inline]
-    fn apply_label_discrete<T>(array: &[T], label: &T) -> Vec<i16>
-    where
-        T: PartialEq<T>,
-    {
-        let labeled_array: Vec<i16> = array
-            .iter()
-            .map(|value| if value == label { 1_i16 } else { 0_i16 })
-            .collect();
-        labeled_array
+    fn apply_label_string<'py>(
+        array: &Bound<'py, PyUntypedArray>,
+        label: &str,
+    ) -> PyResult<Vec<i16>> {
+        let mut labeled_array: Vec<i16> = Vec::with_capacity(array.len());
+        for item in array.try_iter()? {
+            let is_eq = item?.downcast::<PyString>()?.to_str()? == label;
+            labeled_array.push(i16::from(is_eq));
+        }
+        Ok(labeled_array)
+    }
+
+    fn apply_label_fp<'py>(
+        array: &Bound<'py, PyUntypedArray>,
+        label: f64,
+        fp_type: FpType,
+    ) -> PyResult<Vec<i16>> {
+        let make_ordered = |value: f64| OrderedFloat(value);
+        match fp_type {
+            FpType::F32 => {
+                let widen = |value: f32| f64::from(value);
+                apply_label_numeric(array, label, widen, make_ordered)
+            }
+            FpType::F64 => {
+                let widen = |value: f64| value;
+                apply_label_numeric(array, label, widen, make_ordered)
+            }
+        }
+    }
+
+    fn apply_label_int<'py>(
+        array: &Bound<'py, PyUntypedArray>,
+        label: i64,
+        int_type: IntType,
+    ) -> PyResult<Vec<i16>> {
+        let make_ordered = |value: i64| value;
+        match int_type {
+            IntType::I8 => {
+                let widen = |value: i8| i64::from(value);
+                apply_label_numeric(array, label, widen, make_ordered)
+            }
+            IntType::I16 => {
+                let widen = |value: i16| i64::from(value);
+                apply_label_numeric(array, label, widen, make_ordered)
+            }
+            IntType::I32 => {
+                let widen = |value: i32| i64::from(value);
+                apply_label_numeric(array, label, widen, make_ordered)
+            }
+            IntType::I64 => {
+                let widen = |value: i64| value;
+                apply_label_numeric(array, label, widen, make_ordered)
+            }
+            IntType::U8 => {
+                let widen = |value: u8| i64::from(value);
+                apply_label_numeric(array, label, widen, make_ordered)
+            }
+            IntType::U16 => {
+                let widen = |value: u16| i64::from(value);
+                apply_label_numeric(array, label, widen, make_ordered)
+            }
+            IntType::U32 => {
+                let widen = |value: u32| i64::from(value);
+                apply_label_numeric(array, label, widen, make_ordered)
+            }
+            IntType::U64 => {
+                let widen = |value: u64| i64::try_from(value).unwrap_or(i64::MAX);
+                apply_label_numeric(array, label, widen, make_ordered)
+            }
+        }
     }
 
     #[inline]
-    fn apply_label_continuous<T>(array: &[T], threshold: &T) -> Vec<i16>
+    fn apply_label_numeric<'py, T, L, W, O, V>(
+        array: &Bound<'py, PyUntypedArray>,
+        label: L,
+        widen: W,
+        make_ordered: O,
+    ) -> PyResult<Vec<i16>>
     where
-        T: PartialOrd<T>,
+        T: numpy::Element + Copy,
+        W: Fn(T) -> L,
+        O: Fn(L) -> V,
+        L: PartialOrd,
+        V: std::hash::Hash + Eq,
     {
-        let labeled_array: Vec<i16> = array
-            .iter()
-            .map(|value| if value >= threshold { 1_i16 } else { 0_i16 })
-            .collect();
-        labeled_array
+        let typed_array = array.downcast::<PyArray1<T>>()?;
+        let readonly = typed_array.readonly();
+        let array_view = readonly.as_array();
+
+        let array_values = || array_view.iter().map(|v| widen(*v));
+
+        let discrete_bound = get_discrete_bound(array_view.len());
+
+        let mut cardinality_set: HashSet<V> = HashSet::new();
+        let mut is_discrete = true;
+        for v in array_values().map(make_ordered) {
+            cardinality_set.insert(v);
+            if cardinality_set.len() > discrete_bound {
+                is_discrete = false;
+                break;
+            }
+        }
+
+        let dist = if is_discrete {
+            array_values()
+                .map(|value| i16::from(value == label))
+                .collect()
+        } else {
+            array_values()
+                .map(|value| i16::from(value >= label))
+                .collect()
+        };
+
+        Ok(dist)
     }
 
     // Handles untyped nature of python data. Determines type and labels accordingly. This function
     // will error if the underlying type identification is incorrect.
     pub(crate) fn apply_label<'py>(
-        py: Python<'_>,
-        array: &Bound<'_, PyUntypedArray>,
+        py: Python<'py>,
+        array: &Bound<'py, PyUntypedArray>,
         label: Bound<'py, PyAny>,
     ) -> PyResult<Vec<i16>> {
-        let pred_type = determine_type(py, array);
+        let pred_type = determine_type(py, array)?;
 
         // Based on the observed type of the data in the PyUntypedArray, copy the data into an
         // owned rust container. Given that these come from numpy arrays, the type in the array
         // should be uniform.
         let labeled_array: Vec<i16> = match pred_type {
             PassedType::Bool => {
-                let data_vec: Vec<bool> = copy_into_rust_type(array)?;
+                let typed_array = array.downcast::<BoolNpArray1>()?;
+                let readonly = typed_array.readonly();
+                let array_view = readonly.as_array();
+
                 let label = if label.is_instance_of::<PyBool>() {
                     label.extract::<bool>()?
                 } else if label.is_instance_of::<PyInt>() {
-                    label.extract::<i64>()? == 1
+                    // Truthy is integer not 0.
+                    label.extract::<i64>()? >= 1
                 } else {
                     return Err(generate_type_err());
                 };
-
-                apply_label_discrete(&data_vec, &label)
+                array_view
+                    .into_iter()
+                    .map(|value| i16::from(*value == label))
+                    .collect()
             }
             PassedType::String => {
-                let data_vec: Vec<String> = copy_into_rust_type(array)?;
                 if !label.is_instance_of::<PyString>() {
                     return Err(generate_type_err());
                 }
 
                 let data_label: String = label.extract::<String>()?;
-                apply_label_discrete(&data_vec, &data_label)
+                apply_label_string(array, &data_label)?
             }
-            PassedType::Float => {
-                let data_vec: Vec<f64> = copy_into_rust_type(array)?;
-
+            PassedType::Float(fp_type) => {
                 // handling users passing float vs int as label_or_threshold
                 let data_label: f64 = if label.is_instance_of::<PyFloat>() {
                     label.extract::<f64>()?
@@ -283,34 +405,19 @@ pub(crate) mod py_types_handler {
                     return Err(generate_type_err());
                 };
 
-                let f = Box::new(|v: &f64| OrderedFloat(*v));
-                let num_unique = resolve_num_unique_values(&data_vec, &f);
-
-                if is_discrete_dist(num_unique, data_vec.len()) {
-                    apply_label_discrete(&data_vec, &data_label)
-                } else {
-                    apply_label_continuous(&data_vec, &data_label)
-                }
+                apply_label_fp(array, data_label, fp_type)?
             }
-            PassedType::Integer => {
-                let data_vec: Vec<i64> = copy_into_rust_type(array)?;
-
+            PassedType::Integer(int_type) => {
                 // handling users passing float vs int as label_or_threshold
                 let data_label: i64 = if label.is_instance_of::<PyFloat>() {
-                    label.extract::<f64>()? as i64
+                    label.extract::<f64>()?.ceil() as i64
                 } else if label.is_instance_of::<PyInt>() {
                     label.extract::<i64>()?
                 } else {
                     return Err(generate_type_err());
                 };
 
-                let f = Box::new(|v: &i64| OrderedFloat(*v as f64));
-                let num_unique = resolve_num_unique_values(&data_vec, &f);
-                if is_discrete_dist(num_unique, data_vec.len()) {
-                    apply_label_discrete(&data_vec, &data_label)
-                } else {
-                    apply_label_continuous(&data_vec, &data_label)
-                }
+                apply_label_int(array, data_label, int_type)?
             }
         };
         Ok(labeled_array)

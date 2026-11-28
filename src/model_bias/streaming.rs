@@ -11,7 +11,7 @@ use crate::runtime::ModelBiasRuntime;
 pub(crate) mod py_api {
     use super::StreamingModelBias;
     use crate::data_handler::{
-        py_types_handler::{report_to_py_dict, I8NpArray1, PyDictResult},
+        py_types_handler::{report_to_py_dict, PyDictResult, PyI8NpArray1},
         BiasSegmentationCriteria, BiasSegmentationType,
     };
     use crate::metrics::ModelBiasMetricVec;
@@ -31,9 +31,9 @@ pub(crate) mod py_api {
     impl PyModelBiasStreaming {
         #[new]
         fn new(
-            features: I8NpArray1<'_>,
-            predictions: I8NpArray1<'_>,
-            ground_truth: I8NpArray1<'_>,
+            features: PyI8NpArray1<'_>,
+            predictions: PyI8NpArray1<'_>,
+            ground_truth: PyI8NpArray1<'_>,
         ) -> PyResult<PyModelBiasStreaming> {
             numpy_slice1d!(features_ref = features);
             numpy_slice1d!(predictions_ref = predictions);
@@ -57,9 +57,9 @@ pub(crate) mod py_api {
 
         fn push_batch(
             &mut self,
-            feature: I8NpArray1<'_>,
-            pred: I8NpArray1<'_>,
-            gt: I8NpArray1<'_>,
+            feature: PyI8NpArray1<'_>,
+            pred: PyI8NpArray1<'_>,
+            gt: PyI8NpArray1<'_>,
         ) -> PyResult<()> {
             numpy_slice1d!(feature_ref = feature);
             numpy_slice1d!(pred_ref = pred);
@@ -75,9 +75,9 @@ pub(crate) mod py_api {
 
         fn reset_baseline(
             &mut self,
-            feature: I8NpArray1<'_>,
-            pred: I8NpArray1<'_>,
-            gt: I8NpArray1<'_>,
+            feature: PyI8NpArray1<'_>,
+            pred: PyI8NpArray1<'_>,
+            gt: PyI8NpArray1<'_>,
         ) -> PyResult<()> {
             numpy_slice1d!(feature_ref = feature);
             numpy_slice1d!(pred_ref = pred);

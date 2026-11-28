@@ -19,7 +19,7 @@ pub(crate) mod py_api {
         BinaryClassificationStreaming, LinearRegressionStreaming, LogisticRegressionStreaming,
     };
     use crate::data_handler::py_types_handler::{
-        report_to_py_dict as perf_report_to_py_dict, F32NpArray1, I32NpArray1, PyDictResult,
+        report_to_py_dict as perf_report_to_py_dict, PyDictResult, PyF32NpArray1, PyI32NpArray1,
     };
     use crate::metrics::{
         ClassificationMetricVec, LinearRegressionMetricVec, LogisticRegressionMetricVec,
@@ -43,8 +43,8 @@ pub(crate) mod py_api {
     impl PyBinaryClassificationStreaming {
         #[new]
         fn new(
-            y_true: I32NpArray1<'_>,
-            y_pred: I32NpArray1<'_>,
+            y_true: PyI32NpArray1<'_>,
+            y_pred: PyI32NpArray1<'_>,
         ) -> PyResult<PyBinaryClassificationStreaming> {
             numpy_slice1d!(y_true_ref = y_true);
             numpy_slice1d!(y_pred_ref = y_pred);
@@ -57,7 +57,11 @@ pub(crate) mod py_api {
             self.inner.flush()
         }
 
-        fn push_batch(&mut self, y_true: I32NpArray1<'_>, y_pred: I32NpArray1<'_>) -> PyResult<()> {
+        fn push_batch(
+            &mut self,
+            y_true: PyI32NpArray1<'_>,
+            y_pred: PyI32NpArray1<'_>,
+        ) -> PyResult<()> {
             numpy_slice1d!(y_true_ref = y_true);
             numpy_slice1d!(y_pred_ref = y_pred);
 
@@ -71,8 +75,8 @@ pub(crate) mod py_api {
 
         fn reset_baseline(
             &mut self,
-            y_true: I32NpArray1<'_>,
-            y_pred: I32NpArray1<'_>,
+            y_true: PyI32NpArray1<'_>,
+            y_pred: PyI32NpArray1<'_>,
         ) -> PyResult<()> {
             numpy_slice1d!(y_true_ref = y_true);
             numpy_slice1d!(y_pred_ref = y_pred);
@@ -118,7 +122,10 @@ pub(crate) mod py_api {
     #[pymethods]
     impl PyLinearRegressionStreaming {
         #[new]
-        fn new(y_true: F32NpArray1, y_pred: F32NpArray1) -> PyResult<PyLinearRegressionStreaming> {
+        fn new(
+            y_true: PyF32NpArray1,
+            y_pred: PyF32NpArray1,
+        ) -> PyResult<PyLinearRegressionStreaming> {
             numpy_slice1d!(y_true_ref = y_true);
             numpy_slice1d!(y_pred_ref = y_pred);
 
@@ -135,7 +142,7 @@ pub(crate) mod py_api {
             self.inner.push(t, p)
         }
 
-        fn push_batch(&mut self, y_true: F32NpArray1, y_pred: F32NpArray1) -> PyResult<()> {
+        fn push_batch(&mut self, y_true: PyF32NpArray1, y_pred: PyF32NpArray1) -> PyResult<()> {
             numpy_slice1d!(y_true_ref = y_true);
             numpy_slice1d!(y_pred_ref = y_pred);
 
@@ -143,7 +150,7 @@ pub(crate) mod py_api {
             Ok(())
         }
 
-        fn reset_baseline(&mut self, y_true: F32NpArray1, y_pred: F32NpArray1) -> PyResult<()> {
+        fn reset_baseline(&mut self, y_true: PyF32NpArray1, y_pred: PyF32NpArray1) -> PyResult<()> {
             numpy_slice1d!(y_true_ref = y_true);
             numpy_slice1d!(y_pred_ref = y_pred);
 
@@ -189,8 +196,8 @@ pub(crate) mod py_api {
     impl PyLogisticRegressionStreaming {
         #[new]
         fn new(
-            y_true: F32NpArray1,
-            y_pred: F32NpArray1,
+            y_true: PyF32NpArray1,
+            y_pred: PyF32NpArray1,
             threshold: f32,
         ) -> PyResult<PyLogisticRegressionStreaming> {
             numpy_slice1d!(y_true_ref = y_true);
@@ -205,7 +212,7 @@ pub(crate) mod py_api {
             self.inner.push(y_true, y_pred);
         }
 
-        fn push_batch(&mut self, y_true: F32NpArray1, y_pred: F32NpArray1) -> PyResult<()> {
+        fn push_batch(&mut self, y_true: PyF32NpArray1, y_pred: PyF32NpArray1) -> PyResult<()> {
             numpy_slice1d!(y_true_ref = y_true);
             numpy_slice1d!(y_pred_ref = y_pred);
 
@@ -245,7 +252,7 @@ pub(crate) mod py_api {
             self.inner.flush()
         }
 
-        fn reset_baseline(&mut self, y_true: F32NpArray1, y_pred: F32NpArray1) -> PyResult<()> {
+        fn reset_baseline(&mut self, y_true: PyF32NpArray1, y_pred: PyF32NpArray1) -> PyResult<()> {
             numpy_slice1d!(y_true_ref = y_true);
             numpy_slice1d!(y_pred_ref = y_pred);
 
@@ -255,8 +262,8 @@ pub(crate) mod py_api {
 
         fn reset_baseline_and_decision_threshold(
             &mut self,
-            y_true: F32NpArray1,
-            y_pred: F32NpArray1,
+            y_true: PyF32NpArray1,
+            y_pred: PyF32NpArray1,
             threshold: f32,
         ) -> PyResult<()> {
             numpy_slice1d!(y_true_ref = y_true);

@@ -35,6 +35,8 @@ fn sort_baseline_data(data: &[f64]) -> Result<Cow<'_, [f64]>, DriftError> {
     }
 
     let mut sorted_baseline = data.to_vec();
+
+    // Use amended IEEE standard for total order.
     sorted_baseline.sort_unstable_by(f64::total_cmp);
     Ok(Cow::Owned(sorted_baseline))
 }
@@ -58,18 +60,17 @@ impl BaselineContinuousBins {
         quantile_resolution: QuantileType,
     ) -> Result<BaselineContinuousBins, DriftError> {
         let baseline_data = sort_baseline_data(&baseline_data)?;
-        let sorted_baseline: &[f64] = baseline_data.as_ref();
+        let n_bins = quantile_resolution.compute_num_bins(&baseline_data);
 
-        let n_bins = quantile_resolution.compute_num_bins(&sorted_baseline);
-        let mut obj = BaselineContinuousBins {
+        let mut this = BaselineContinuousBins {
             n_bins,
             bin_edges: Vec::new(),
             baseline_hist: Vec::new(),
             q_type: quantile_resolution,
         };
 
-        obj.init_baseline_hist(&sorted_baseline)?;
-        Ok(obj)
+        this.init_baseline_hist(&baseline_data)?;
+        Ok(this)
     }
 
     // init method moved out of constructor to be reusable across new initialization as well as
@@ -169,10 +170,8 @@ impl BaselineContinuousBins {
     // call into init method
     pub(crate) fn reset(&mut self, baseline_data: &[f64]) -> Result<(), DriftError> {
         let baseline_data = sort_baseline_data(&baseline_data)?;
-        let sorted_baseline: &[f64] = baseline_data.as_ref();
-
-        self.n_bins = self.q_type.compute_num_bins(&sorted_baseline);
-        self.init_baseline_hist(&sorted_baseline)?;
+        self.n_bins = self.q_type.compute_num_bins(&baseline_data);
+        self.init_baseline_hist(&baseline_data)?;
         Ok(())
     }
 }

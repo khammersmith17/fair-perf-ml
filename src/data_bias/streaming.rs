@@ -9,7 +9,7 @@ use crate::runtime::DataBiasRuntime;
 pub(crate) mod py_api {
     use super::StreamingDataBias;
     use crate::data_handler::{
-        py_types_handler::{report_to_py_dict, I8NpArray1, PyDictResult},
+        py_types_handler::{report_to_py_dict, PyDictResult, PyI8NpArray1},
         BiasSegmentationCriteria, BiasSegmentationType,
     };
     use crate::metrics::DataBiasMetricVec;
@@ -32,8 +32,8 @@ pub(crate) mod py_api {
     impl PyDataBiasStreaming {
         #[new]
         fn new(
-            feature_data: I8NpArray1<'_>,
-            gt_data: I8NpArray1<'_>,
+            feature_data: PyI8NpArray1<'_>,
+            gt_data: PyI8NpArray1<'_>,
         ) -> PyResult<PyDataBiasStreaming> {
             numpy_slice1d!(feature_ref = feature_data);
             numpy_slice1d!(gt_ref = gt_data);
@@ -55,7 +55,7 @@ pub(crate) mod py_api {
             self.inner.push(&f, &g)
         }
 
-        fn push_batch(&mut self, f: I8NpArray1<'_>, g: I8NpArray1<'_>) -> PyResult<()> {
+        fn push_batch(&mut self, f: PyI8NpArray1<'_>, g: PyI8NpArray1<'_>) -> PyResult<()> {
             numpy_slice1d!(f_ref = f);
             numpy_slice1d!(g_ref = g);
 
@@ -63,7 +63,7 @@ pub(crate) mod py_api {
             Ok(())
         }
 
-        fn reset_baseline(&mut self, f: I8NpArray1<'_>, g: I8NpArray1<'_>) -> PyResult<()> {
+        fn reset_baseline(&mut self, f: PyI8NpArray1<'_>, g: PyI8NpArray1<'_>) -> PyResult<()> {
             numpy_slice1d!(f_ref = f);
             numpy_slice1d!(g_ref = g);
 
