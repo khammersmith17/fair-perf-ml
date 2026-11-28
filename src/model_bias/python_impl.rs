@@ -11,6 +11,7 @@ pub(crate) mod py_api {
     use numpy::PyUntypedArray;
     use pyo3::{
         prelude::*,
+        pybacked::PyBackedStr,
         types::{IntoPyDict, PyDict},
         Bound, PyResult, Python,
     };
@@ -38,15 +39,15 @@ pub(crate) mod py_api {
         feature_array: &Bound<'py, PyUntypedArray>,
         feat_segmentation_threshold: Option<f64>,
         feat_segmentation_label: Option<String>,
-        feat_threshold_type: Option<String>,
+        feat_threshold_type: Option<PyBackedStr>,
         ground_truth_array: &Bound<'py, PyUntypedArray>,
         gt_segmentation_threshold: Option<f64>,
         gt_segmentation_label: Option<String>,
-        gt_threshold_type: Option<String>,
+        gt_threshold_type: Option<PyBackedStr>,
         prediction_array: &Bound<'py, PyUntypedArray>,
         pred_segmentation_threshold: Option<f64>,
         pred_segmentation_label: Option<String>,
-        pred_threshold_type: Option<String>,
+        pred_threshold_type: Option<PyBackedStr>,
     ) -> PyDictResult<'py> {
         let labeled_feat = label_python_bias_explicit_seg(
             feature_array,
@@ -83,7 +84,7 @@ pub(crate) mod py_api {
         py: Python<'py>,
         baseline: HashMap<String, f32>,
         latest: HashMap<String, f32>,
-        metrics: Vec<String>,
+        metrics: Vec<PyBackedStr>,
         threshold: f32,
     ) -> PyDictResult<'py> {
         let metrics = ModelBiasMetricVec::try_from(metrics.as_slice())?;

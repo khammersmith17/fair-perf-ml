@@ -25,13 +25,7 @@ impl TryFrom<&str> for QuantileType {
 impl TryFrom<&pyo3::pybacked::PyBackedStr> for QuantileType {
     type Error = crate::errors::DriftError;
     fn try_from(py_val: &pyo3::pybacked::PyBackedStr) -> Result<Self, Self::Error> {
-        let val = &*py_val.as_ref();
-        match val {
-            "FreedmanDiaconis" => Ok(Self::FreedmanDiaconis),
-            "Scott" => Ok(Self::Scott),
-            "Sturges" => Ok(Self::Sturges),
-            _ => Err(Self::Error::UnsupportedDriftType),
-        }
+        Self::try_from(&**py_val)
     }
 }
 

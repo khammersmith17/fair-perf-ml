@@ -17,6 +17,7 @@ pub(crate) mod py_api {
     use pyo3::{
         exceptions::PyValueError,
         prelude::*,
+        pybacked::PyBackedStr,
         types::{IntoPyDict, PyDict},
         Bound,
     };
@@ -46,7 +47,7 @@ pub(crate) mod py_api {
         py: Python<'py>,
         baseline: HashMap<String, f32>,
         latest: HashMap<String, f32>,
-        evaluation_metrics: Vec<String>,
+        evaluation_metrics: Vec<PyBackedStr>,
         threshold: f32,
     ) -> PyResult<Bound<'py, PyDict>> {
         let metrics_to_eval: LinearRegressionMetricVec =
@@ -67,7 +68,7 @@ pub(crate) mod py_api {
         py: Python<'py>,
         baseline: HashMap<String, f32>,
         latest: HashMap<String, f32>,
-        evaluation_metrics: Vec<String>,
+        evaluation_metrics: Vec<PyBackedStr>,
         threshold: f32,
     ) -> PyResult<Bound<'py, PyDict>> {
         let metrics_to_eval: LogisticRegressionMetricVec =
@@ -106,7 +107,7 @@ pub(crate) mod py_api {
         py: Python<'py>,
         baseline: HashMap<String, f32>,
         latest: HashMap<String, f32>,
-        evaluation_metrics: Vec<String>,
+        evaluation_metrics: Vec<PyBackedStr>,
         threshold: f32,
     ) -> PyResult<Bound<'py, PyDict>> {
         let metrics_to_eval: ClassificationMetricVec =

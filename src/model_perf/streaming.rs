@@ -26,6 +26,7 @@ pub(crate) mod py_api {
     };
     use crate::numpy_slice1d;
     use pyo3::prelude::*;
+    use pyo3::pybacked::PyBackedStr;
     use pyo3::types::IntoPyDict;
 
     // All types here are simply logical wrappers around core types, simply to expose the apis to
@@ -98,10 +99,10 @@ pub(crate) mod py_api {
         fn drift_report_partial_metrics<'py>(
             &self,
             py: Python<'py>,
-            metrics: Vec<String>,
+            metrics: Vec<PyBackedStr>,
             drift_threshold: f32,
         ) -> PyDictResult<'py> {
-            let m_vec = ClassificationMetricVec::try_from(metrics.as_ref())?;
+            let m_vec = ClassificationMetricVec::try_from(metrics.as_slice())?;
             let report = self
                 .inner
                 .drift_report_partial_metrics(m_vec.as_ref(), Some(drift_threshold))?;
@@ -168,10 +169,10 @@ pub(crate) mod py_api {
         fn drift_report_partial_metrics<'py>(
             &self,
             py: Python<'py>,
-            metrics: Vec<String>,
+            metrics: Vec<PyBackedStr>,
             drift_threshold: f32,
         ) -> PyDictResult<'py> {
-            let m_vec = LinearRegressionMetricVec::try_from(metrics.as_ref())?;
+            let m_vec = LinearRegressionMetricVec::try_from(metrics.as_slice())?;
             let report = self
                 .inner
                 .drift_report_partial_metrics(m_vec.as_ref(), Some(drift_threshold))?;
@@ -230,10 +231,10 @@ pub(crate) mod py_api {
         fn drift_report_partial_metrics<'py>(
             &self,
             py: Python<'py>,
-            metrics: Vec<String>,
+            metrics: Vec<PyBackedStr>,
             drift_threshold: f32,
         ) -> PyDictResult<'py> {
-            let m_vec = LogisticRegressionMetricVec::try_from(metrics.as_ref())?;
+            let m_vec = LogisticRegressionMetricVec::try_from(metrics.as_slice())?;
             let report = self
                 .inner
                 .drift_report_partial_metrics(m_vec.as_ref(), Some(drift_threshold))?;

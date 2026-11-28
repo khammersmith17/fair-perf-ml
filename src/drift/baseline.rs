@@ -190,14 +190,14 @@ impl<T: Hash + Ord + Clone> BaselineCategoricalBins<T> {
     // bins and index map, allocated bins, fill histogram with counts.
     pub(crate) fn new(baseline_data: &[T]) -> Result<BaselineCategoricalBins<T>, DriftError> {
         let idx_map: HashMap<T, usize> = HashMap::new();
-        let mut bins = BaselineCategoricalBins {
+        let mut this = BaselineCategoricalBins {
             idx_map,
             baseline_bins: Vec::new(),
         };
 
-        bins.define_bins(baseline_data)?;
+        this.define_bins(baseline_data)?;
 
-        Ok(bins)
+        Ok(this)
     }
 
     /// Resolve the bin idx for a particular key, otherwise return out the bin reserved for the

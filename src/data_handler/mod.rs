@@ -79,14 +79,14 @@ pub(crate) mod py_types_handler {
         data: &Bound<'py, PyUntypedArray>,
         seg_threshold: Option<f64>,
         seg_label: Option<String>,
-        threshold_type: Option<String>,
+        threshold_type: Option<PyBackedStr>,
     ) -> Result<Vec<i16>, BiasError> {
         match (seg_threshold, seg_label, threshold_type) {
             (Some(thres), None, Some(ttype_str)) => {
                 let Ok(copied_data) = copy_into_rust_type::<f64>(data) else {
                     return Err(BiasError::BiasConfigError);
                 };
-                let ttype = SegmentationThresholdType::try_from(ttype_str.as_str())?;
+                let ttype = SegmentationThresholdType::try_from(&ttype_str)?;
                 let seg_crit =
                     BiasSegmentationCriteria::new(thres, BiasSegmentationType::Threshold(ttype));
                 Ok(seg_crit.generate_labeled_array(&copied_data))
@@ -463,6 +463,15 @@ impl TryFrom<&str> for SegmentationThresholdType {
         }
     }
 }
+
+#[cfg(feature = "python")]
+impl TryFrom<&pyo3::pybacked::PyBackedStr> for SegmentationThresholdType {
+    type Error = BiasError;
+    fn try_from(py_val: &pyo3::pybacked::PyBackedStr) -> Result<Self, Self::Error> {
+        Self::try_from(&**py_val)
+    }
+}
+
 /// Enum to differentiate between an array that is going to be segmented by label versus by a
 /// threshold. Dicrete data should be segmented by a label and continuous data should be segmented
 /// by a threshold. For example a categorical dataset should use the label variant, where as a

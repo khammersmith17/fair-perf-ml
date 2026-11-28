@@ -9,7 +9,7 @@ pub(crate) mod py_api {
     use crate::reporting::{DataBiasAnalysisReport, DriftReport};
     use crate::runtime::DataBiasRuntime;
     use numpy::PyUntypedArray;
-    use pyo3::{prelude::*, types::IntoPyDict, Bound, Python};
+    use pyo3::{prelude::*, pybacked::PyBackedStr, types::IntoPyDict, Bound, Python};
     use std::collections::HashMap;
 
     fn data_bias_analysis_core(
@@ -55,11 +55,11 @@ pub(crate) mod py_api {
         feature_array: &Bound<'py, PyUntypedArray>,
         feat_segmentation_threshold: Option<f64>,
         feat_segmentation_label: Option<String>,
-        feat_threshold_type: Option<String>,
+        feat_threshold_type: Option<PyBackedStr>,
         ground_truth_array: &Bound<'py, PyUntypedArray>,
         gt_segmentation_threshold: Option<f64>,
         gt_segmentation_label: Option<String>,
-        gt_threshold_type: Option<String>,
+        gt_threshold_type: Option<PyBackedStr>,
     ) -> PyDictResult<'py> {
         let labeled_feat = label_python_bias_explicit_seg(
             feature_array,
@@ -101,7 +101,7 @@ pub(crate) mod py_api {
         py: Python<'py>,
         baseline: HashMap<String, f32>,
         latest: HashMap<String, f32>,
-        metrics: Vec<String>,
+        metrics: Vec<PyBackedStr>,
         threshold: f32,
     ) -> PyDictResult<'py> {
         let metrics = DataBiasMetricVec::try_from(metrics.as_slice())?;

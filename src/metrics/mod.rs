@@ -75,13 +75,14 @@ impl From<Vec<DataBiasMetric>> for DataBiasMetricVec {
     }
 }
 
-impl TryFrom<&[String]> for DataBiasMetricVec {
+impl<S: AsRef<str>> TryFrom<&[S]> for DataBiasMetricVec {
     type Error = InvalidMetricError;
-    fn try_from(metrics: &[String]) -> Result<DataBiasMetricVec, Self::Error> {
+    fn try_from(metrics: &[S]) -> Result<DataBiasMetricVec, Self::Error> {
         let mut map: Vec<DataBiasMetric> = Vec::with_capacity(metrics.len());
         let mut error_metrics: Vec<String> = Vec::with_capacity(metrics.len());
         for m_str in metrics.iter() {
-            match DataBiasMetric::try_from(m_str.as_ref()) {
+            let m_str: &str = m_str.as_ref();
+            match DataBiasMetric::try_from(m_str) {
                 Ok(m) => map.push(m),
                 Err(_) => error_metrics.push(m_str.to_string()),
             }
@@ -111,13 +112,14 @@ impl From<Vec<ClassificationEvaluationMetric>> for LogisticRegressionMetricVec {
     }
 }
 
-impl TryFrom<&[String]> for LogisticRegressionMetricVec {
+impl<S: AsRef<str>> TryFrom<&[S]> for LogisticRegressionMetricVec {
     type Error = InvalidMetricError;
-    fn try_from(metrics: &[String]) -> Result<LogisticRegressionMetricVec, Self::Error> {
+    fn try_from(metrics: &[S]) -> Result<LogisticRegressionMetricVec, Self::Error> {
         let mut map: Vec<ClassificationEvaluationMetric> = Vec::with_capacity(metrics.len());
         let mut error_metrics: Vec<String> = Vec::with_capacity(metrics.len());
         for m_str in metrics.iter() {
-            match ClassificationEvaluationMetric::try_from(m_str.as_ref()) {
+            let m_str: &str = m_str.as_ref();
+            match ClassificationEvaluationMetric::try_from(m_str) {
                 Ok(m) => map.push(m),
                 Err(_) => error_metrics.push(m_str.to_string()),
             }
@@ -146,13 +148,14 @@ impl From<Vec<LinearRegressionEvaluationMetric>> for LinearRegressionMetricVec {
     }
 }
 
-impl TryFrom<&[String]> for LinearRegressionMetricVec {
+impl<S: AsRef<str>> TryFrom<&[S]> for LinearRegressionMetricVec {
     type Error = InvalidMetricError;
-    fn try_from(metrics: &[String]) -> Result<LinearRegressionMetricVec, Self::Error> {
+    fn try_from(metrics: &[S]) -> Result<LinearRegressionMetricVec, Self::Error> {
         let mut map: Vec<LinearRegressionEvaluationMetric> = Vec::with_capacity(metrics.len());
         let mut error_metrics: Vec<String> = Vec::with_capacity(metrics.len());
         for m_str in metrics.iter() {
-            match LinearRegressionEvaluationMetric::try_from(m_str.as_ref()) {
+            let m_str: &str = m_str.as_ref();
+            match LinearRegressionEvaluationMetric::try_from(m_str) {
                 Ok(m) => map.push(m),
                 Err(_) => error_metrics.push(m_str.to_string()),
             }
@@ -181,13 +184,14 @@ impl From<Vec<ClassificationEvaluationMetric>> for ClassificationMetricVec {
     }
 }
 
-impl TryFrom<&[String]> for ClassificationMetricVec {
+impl<S: AsRef<str>> TryFrom<&[S]> for ClassificationMetricVec {
     type Error = InvalidMetricError;
-    fn try_from(metrics: &[String]) -> Result<ClassificationMetricVec, Self::Error> {
+    fn try_from(metrics: &[S]) -> Result<ClassificationMetricVec, Self::Error> {
         let mut map: Vec<ClassificationEvaluationMetric> = Vec::with_capacity(metrics.len());
         let mut error_metrics: Vec<String> = Vec::with_capacity(metrics.len());
         for m_str in metrics.iter() {
-            match ClassificationEvaluationMetric::try_from(m_str.as_ref()) {
+            let m_str: &str = m_str.as_ref();
+            match ClassificationEvaluationMetric::try_from(m_str) {
                 Ok(m) => {
                     if m == ClassificationEvaluationMetric::LogLoss {
                         return Err(InvalidMetricError::ClassificationMetricError(vec![
@@ -223,13 +227,14 @@ impl From<Vec<ModelBiasMetric>> for ModelBiasMetricVec {
     }
 }
 
-impl TryFrom<&[String]> for ModelBiasMetricVec {
+impl<S: AsRef<str>> TryFrom<&[S]> for ModelBiasMetricVec {
     type Error = InvalidMetricError;
-    fn try_from(metrics: &[String]) -> Result<ModelBiasMetricVec, Self::Error> {
+    fn try_from(metrics: &[S]) -> Result<ModelBiasMetricVec, Self::Error> {
         let mut map: Vec<ModelBiasMetric> = Vec::with_capacity(metrics.len());
         let mut error_metrics: Vec<String> = Vec::with_capacity(metrics.len());
         for m_str in metrics.iter() {
-            match ModelBiasMetric::try_from(m_str.as_ref()) {
+            let m_str: &str = m_str.as_ref();
+            match ModelBiasMetric::try_from(m_str) {
                 Ok(m) => map.push(m),
                 Err(_) => error_metrics.push(m_str.to_string()),
             }
