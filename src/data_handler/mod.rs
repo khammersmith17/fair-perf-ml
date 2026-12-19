@@ -7,7 +7,7 @@ pub(crate) mod py_types_handler {
     use numpy::{
         dtype, PyArray1, PyArrayDescrMethods, PyArrayMethods, PyUntypedArray, PyUntypedArrayMethods,
     };
-    use pyo3::exceptions::PyTypeError;
+    use pyo3::exceptions::{PyTypeError, PyValueError};
     use pyo3::prelude::*;
     use pyo3::pybacked::PyBackedStr;
     use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyString};
@@ -89,16 +89,18 @@ pub(crate) mod py_types_handler {
     ) -> Result<Vec<i16>, BiasError> {
         match (seg_threshold, seg_label, threshold_type) {
             (Some(thres), None, Some(ttype_str)) => {
-                let Ok(copied_data) = copy_into_rust_type::<f64>(data) else {
-                    return Err(BiasError::BiasConfigError);
-                };
                 let ttype = SegmentationThresholdType::try_from(&ttype_str)?;
                 let seg_crit =
                     BiasSegmentationCriteria::new(thres, BiasSegmentationType::Threshold(ttype));
-                Ok(seg_crit.generate_labeled_array(&copied_data))
+                // Label directly off of a borrowed view of the numpy buffer, widening to f64.
+                determine_type(data.py(), data)
+                    .and_then(|passed_type| {
+                        map_numeric_f64(data, &passed_type, |v| i16::from(seg_crit.label(&v)))
+                    })
+                    .map_err(|_| BiasError::BiasConfigError)
             }
             (None, Some(label), None) => {
-                apply_label_string(&data, &label).map_err(|_| BiasError::BiasConfigError)
+                apply_label_string(data, &label).map_err(|_| BiasError::BiasConfigError)
             }
             _ => Err(BiasError::BiasConfigError),
         }
@@ -223,14 +225,44 @@ pub(crate) mod py_types_handler {
         ((f64::from(thres) * n as f64) as usize).max(CARDINALITY_MIN)
     }
 
-    fn copy_into_rust_type<'py, T: Clone + FromPyObject<'py>>(
-        arr: &Bound<'py, PyUntypedArray>,
-    ) -> PyResult<Vec<T>> {
-        let mut copied_data: Vec<T> = Vec::with_capacity(arr.len());
-        for item in arr.try_iter()? {
-            copied_data.push(item?.extract()?);
+    /// Map each element of a borrowed 1d numpy array view. Errors if the array is not a 1d array
+    /// of `T`.
+    #[inline]
+    fn map_view<'py, T, R, F>(array: &Bound<'py, PyUntypedArray>, f: F) -> PyResult<Vec<R>>
+    where
+        T: numpy::Element + Copy,
+        F: Fn(T) -> R,
+    {
+        let typed_array = array.downcast::<PyArray1<T>>()?;
+        let readonly = typed_array.readonly();
+        Ok(readonly.as_array().iter().map(|v| f(*v)).collect())
+    }
+
+    /// Map each element of any numeric (float or integer) array, read as f64, without copying the
+    /// underlying buffer. Integers beyond 2^53 lose precision in the widening.
+    pub(crate) fn map_numeric_f64<'py, R, F>(
+        array: &Bound<'py, PyUntypedArray>,
+        passed_type: &PassedType,
+        f: F,
+    ) -> PyResult<Vec<R>>
+    where
+        F: Fn(f64) -> R,
+    {
+        match passed_type {
+            PassedType::Float(FpType::F64) => map_view(array, |v: f64| f(v)),
+            PassedType::Float(FpType::F32) => map_view(array, |v: f32| f(f64::from(v))),
+            PassedType::Integer(IntType::I8) => map_view(array, |v: i8| f(f64::from(v))),
+            PassedType::Integer(IntType::I16) => map_view(array, |v: i16| f(f64::from(v))),
+            PassedType::Integer(IntType::I32) => map_view(array, |v: i32| f(f64::from(v))),
+            PassedType::Integer(IntType::I64) => map_view(array, |v: i64| f(v as f64)),
+            PassedType::Integer(IntType::U8) => map_view(array, |v: u8| f(f64::from(v))),
+            PassedType::Integer(IntType::U16) => map_view(array, |v: u16| f(f64::from(v))),
+            PassedType::Integer(IntType::U32) => map_view(array, |v: u32| f(f64::from(v))),
+            PassedType::Integer(IntType::U64) => map_view(array, |v: u64| f(v as f64)),
+            PassedType::String | PassedType::Bool => {
+                Err(PyTypeError::new_err("Expected an array of numeric type"))
+            }
         }
-        Ok(copied_data)
     }
 
     #[inline]
@@ -260,61 +292,65 @@ pub(crate) mod py_types_handler {
         match fp_type {
             FpType::F32 => {
                 let widen = |value: f32| f64::from(value);
-                apply_label_numeric(array, label, widen, make_ordered)
+                apply_label_numeric(array, Some(label), label, widen, make_ordered)
             }
             FpType::F64 => {
                 let widen = |value: f64| value;
-                apply_label_numeric(array, label, widen, make_ordered)
+                apply_label_numeric(array, Some(label), label, widen, make_ordered)
             }
         }
     }
 
     fn apply_label_int<'py>(
         array: &Bound<'py, PyUntypedArray>,
-        label: i64,
+        eq_label: Option<i64>,
+        thres_label: i64,
         int_type: IntType,
     ) -> PyResult<Vec<i16>> {
         let make_ordered = |value: i64| value;
         match int_type {
             IntType::I8 => {
                 let widen = |value: i8| i64::from(value);
-                apply_label_numeric(array, label, widen, make_ordered)
+                apply_label_numeric(array, eq_label, thres_label, widen, make_ordered)
             }
             IntType::I16 => {
                 let widen = |value: i16| i64::from(value);
-                apply_label_numeric(array, label, widen, make_ordered)
+                apply_label_numeric(array, eq_label, thres_label, widen, make_ordered)
             }
             IntType::I32 => {
                 let widen = |value: i32| i64::from(value);
-                apply_label_numeric(array, label, widen, make_ordered)
+                apply_label_numeric(array, eq_label, thres_label, widen, make_ordered)
             }
             IntType::I64 => {
                 let widen = |value: i64| value;
-                apply_label_numeric(array, label, widen, make_ordered)
+                apply_label_numeric(array, eq_label, thres_label, widen, make_ordered)
             }
             IntType::U8 => {
                 let widen = |value: u8| i64::from(value);
-                apply_label_numeric(array, label, widen, make_ordered)
+                apply_label_numeric(array, eq_label, thres_label, widen, make_ordered)
             }
             IntType::U16 => {
                 let widen = |value: u16| i64::from(value);
-                apply_label_numeric(array, label, widen, make_ordered)
+                apply_label_numeric(array, eq_label, thres_label, widen, make_ordered)
             }
             IntType::U32 => {
                 let widen = |value: u32| i64::from(value);
-                apply_label_numeric(array, label, widen, make_ordered)
+                apply_label_numeric(array, eq_label, thres_label, widen, make_ordered)
             }
             IntType::U64 => {
                 let widen = |value: u64| i64::try_from(value).unwrap_or(i64::MAX);
-                apply_label_numeric(array, label, widen, make_ordered)
+                apply_label_numeric(array, eq_label, thres_label, widen, make_ordered)
             }
         }
     }
 
+    // `eq_label` is used when the data is determined to be discrete, `None` meaning no value can
+    // match. `thres_label` is used when the data is continuous.
     #[inline]
     fn apply_label_numeric<'py, T, L, W, O, V>(
         array: &Bound<'py, PyUntypedArray>,
-        label: L,
+        eq_label: Option<L>,
+        thres_label: L,
         widen: W,
         make_ordered: O,
     ) -> PyResult<Vec<i16>>
@@ -343,14 +379,14 @@ pub(crate) mod py_types_handler {
             }
         }
 
-        let dist = if is_discrete {
-            array_values()
-                .map(|value| i16::from(value == label))
-                .collect()
-        } else {
-            array_values()
-                .map(|value| i16::from(value >= label))
-                .collect()
+        let dist = match (is_discrete, eq_label) {
+            (true, Some(eq_label)) => array_values()
+                .map(|value| i16::from(value == eq_label))
+                .collect(),
+            (true, None) => vec![0_i16; array_view.len()],
+            (false, _) => array_values()
+                .map(|value| i16::from(value >= thres_label))
+                .collect(),
         };
 
         Ok(dist)
@@ -365,9 +401,7 @@ pub(crate) mod py_types_handler {
     ) -> PyResult<Vec<i16>> {
         let pred_type = determine_type(py, array)?;
 
-        // Based on the observed type of the data in the PyUntypedArray, copy the data into an
-        // owned rust container. Given that these come from numpy arrays, the type in the array
-        // should be uniform.
+        // Generate a labeled array based on the observed type.
         let labeled_array: Vec<i16> = match pred_type {
             PassedType::Bool => {
                 let typed_array = array.downcast::<BoolNpArray1>()?;
@@ -409,15 +443,26 @@ pub(crate) mod py_types_handler {
             }
             PassedType::Integer(int_type) => {
                 // handling users passing float vs int as label_or_threshold
-                let data_label: i64 = if label.is_instance_of::<PyFloat>() {
-                    label.extract::<f64>()?.ceil() as i64
-                } else if label.is_instance_of::<PyInt>() {
-                    label.extract::<i64>()?
-                } else {
-                    return Err(generate_type_err());
-                };
+                let (eq_label, thres_label): (Option<i64>, i64) =
+                    if label.is_instance_of::<PyFloat>() {
+                        let float_label = label.extract::<f64>()?;
+                        if !float_label.is_finite() {
+                            return Err(PyValueError::new_err(
+                                "label_or_threshold must be finite for integer data",
+                            ));
+                        }
+                        // For integers, v >= t is equivalent to v >= ceil(t). A label with a
+                        // fractional part can never equal an integer value.
+                        let eq_label = (float_label.fract() == 0_f64).then_some(float_label as i64);
+                        (eq_label, float_label.ceil() as i64)
+                    } else if label.is_instance_of::<PyInt>() {
+                        let int_label = label.extract::<i64>()?;
+                        (Some(int_label), int_label)
+                    } else {
+                        return Err(generate_type_err());
+                    };
 
-                apply_label_int(array, data_label, int_type)?
+                apply_label_int(array, eq_label, thres_label, int_type)?
             }
         };
         Ok(labeled_array)

@@ -1,9 +1,10 @@
 #[cfg(feature = "python")]
 pub(crate) mod py_api {
 
-    use ahash::HashMap;
-    use numpy::PyReadonlyArray1;
-    use pyo3::{prelude::*, pybacked::PyBackedStr, pyclass, pymethods};
+    use crate::data_handler::py_types_handler::PyDictResult;
+    use crate::drift::drift_metrics::DriftContainer;
+    use numpy::{array::PyArray1, PyReadonlyArray1};
+    use pyo3::{intern, prelude::*, pybacked::PyBackedStr, pyclass, pymethods, types::PyDict};
     use std::num::NonZeroU64;
     use std::time::Duration;
 
@@ -20,6 +21,27 @@ pub(crate) mod py_api {
         },
         errors::DriftError,
     };
+
+    /// Build the continuous stream snapshot. Bin edges and the baseline histogram are borrowed
+    /// slices, and the stream ratios are written directly into the numpy buffer.
+    fn continuous_snapshot_to_py_dict<'py>(
+        py: Python<'py>,
+        bin_edges: &[f64],
+        baseline_hist: &[f64],
+        stream_bin_ratios: impl ExactSizeIterator<Item = f64>,
+    ) -> PyDictResult<'py> {
+        let export = PyDict::new(py);
+        export.set_item(intern!(py, "binEdges"), PyArray1::from_slice(py, bin_edges))?;
+        export.set_item(
+            intern!(py, "baselineBins"),
+            PyArray1::from_slice(py, baseline_hist),
+        )?;
+        export.set_item(
+            intern!(py, "streamBins"),
+            PyArray1::from_iter(py, stream_bin_ratios),
+        )?;
+        Ok(export)
+    }
 
     fn coerce_quantile_type(
         q_type_opt: Option<PyBackedStr>,
@@ -136,8 +158,9 @@ pub(crate) mod py_api {
         }
 
         /// Return the baseline as a normalized probability distribution (sums to 1.0).
-        fn export_baseline(&self) -> Vec<f64> {
-            self.inner.export_baseline()
+        fn export_baseline<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+            // borrow the baseline histogram, copied once into the numpy buffer
+            PyArray1::from_slice(py, self.inner.get_baseline_hist())
         }
 
         /// Number of histogram bins used for this baseline.
@@ -269,13 +292,18 @@ pub(crate) mod py_api {
         }
 
         /// Export the current stream histogram as a map of bin label to bin values.
-        fn export_snapshot(&self) -> PyResult<HashMap<String, Vec<f64>>> {
-            Ok(self.inner.export_snapshot()?)
+        fn export_snapshot<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
+            continuous_snapshot_to_py_dict(
+                py,
+                &self.inner.baseline.bin_edges,
+                self.inner.get_baseline_hist(),
+                self.inner.stream_bin_ratios()?,
+            )
         }
 
         /// Return the baseline as a normalized probability distribution (sums to 1.0).
-        fn export_baseline(&self) -> Vec<f64> {
-            self.inner.export_baseline()
+        fn export_baseline<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+            PyArray1::from_slice(py, self.inner.get_baseline_hist())
         }
     }
 
@@ -314,11 +342,13 @@ pub(crate) mod py_api {
             } else {
                 None
             };
+
             let decay: Option<NonZeroU64> = if let Some(decay_raw) = decay_opt {
                 Some(NonZeroU64::new(decay_raw).ok_or(DriftError::UnsupportedConfig)?)
             } else {
                 None
             };
+
             let inner = StreamingContinuousDataDrift::new_decay(baseline_slice, qtype_opt, decay)?;
             Ok(Self { inner })
         }
@@ -385,13 +415,18 @@ pub(crate) mod py_api {
         }
 
         /// Export the current stream histogram as a map of bin label to bin values.
-        fn export_snapshot(&self) -> PyResult<HashMap<String, Vec<f64>>> {
-            Ok(self.inner.export_snapshot()?)
+        fn export_snapshot<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
+            continuous_snapshot_to_py_dict(
+                py,
+                &self.inner.baseline.bin_edges,
+                self.inner.get_baseline_hist(),
+                self.inner.stream_bin_ratios()?,
+            )
         }
 
         /// Return the baseline as a normalized probability distribution (sums to 1.0).
-        fn export_baseline(&self) -> Vec<f64> {
-            self.inner.export_baseline()
+        fn export_baseline<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
+            PyArray1::from_slice(py, self.inner.get_baseline_hist())
         }
     }
 
@@ -449,8 +484,12 @@ pub(crate) mod py_api {
         }
 
         /// Return the baseline label frequencies as a normalized distribution.
-        fn export_baseline(&self) -> HashMap<String, f64> {
-            self.inner.export_baseline()
+        fn export_baseline<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
+            let export = PyDict::new(py);
+            for (label, freq) in self.inner.baseline.iter() {
+                export.set_item(label, freq)?;
+            }
+            Ok(export)
         }
 
         #[getter]
@@ -563,13 +602,21 @@ pub(crate) mod py_api {
         }
 
         /// Export the current stream label counts as a map of label to count.
-        fn export_snapshot(&self) -> HashMap<String, f64> {
-            self.inner.export_snapshot()
+        fn export_snapshot<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
+            let export = PyDict::new(py);
+            for (label, count) in self.inner.iter_snapshot() {
+                export.set_item(label, count)?;
+            }
+            Ok(export)
         }
 
         /// Return the baseline label frequencies as a normalized distribution.
-        fn export_baseline(&self) -> HashMap<String, f64> {
-            self.inner.export_baseline()
+        fn export_baseline<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
+            let export = PyDict::new(py);
+            for (label, freq) in self.inner.iter_baseline() {
+                export.set_item(label, freq)?;
+            }
+            Ok(export)
         }
     }
 
@@ -666,13 +713,21 @@ pub(crate) mod py_api {
         }
 
         /// Export the current stream label counts as a map of label to count.
-        fn export_snapshot(&self) -> HashMap<String, f64> {
-            self.inner.export_snapshot()
+        fn export_snapshot<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
+            let export = PyDict::new(py);
+            for (label, count) in self.inner.iter_snapshot() {
+                export.set_item(label, count)?;
+            }
+            Ok(export)
         }
 
         /// Return the baseline label frequencies as a normalized distribution.
-        fn export_baseline(&self) -> HashMap<String, f64> {
-            self.inner.export_baseline()
+        fn export_baseline<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
+            let export = PyDict::new(py);
+            for (label, freq) in self.inner.iter_baseline() {
+                export.set_item(label, freq)?;
+            }
+            Ok(export)
         }
     }
 }

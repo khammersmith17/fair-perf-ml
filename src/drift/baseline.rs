@@ -3,8 +3,10 @@ use crate::errors::DriftError;
 use ahash::{HashMap, HashMapExt};
 use std::borrow::Borrow;
 use std::borrow::Cow;
+use std::collections::hash_map::Iter as HashMapIter;
 use std::collections::BTreeMap;
 use std::hash::Hash;
+use std::iter::Iterator;
 
 // Take the baseline bin counts and compute the proportional bin sizes based on total population
 // size.
@@ -59,7 +61,7 @@ impl BaselineContinuousBins {
         baseline_data: &[f64],
         quantile_resolution: QuantileType,
     ) -> Result<BaselineContinuousBins, DriftError> {
-        let baseline_data = sort_baseline_data(&baseline_data)?;
+        let baseline_data = sort_baseline_data(baseline_data)?;
         let n_bins = quantile_resolution.compute_num_bins(&baseline_data);
 
         let mut this = BaselineContinuousBins {
@@ -169,7 +171,7 @@ impl BaselineContinuousBins {
 
     // call into init method
     pub(crate) fn reset(&mut self, baseline_data: &[f64]) -> Result<(), DriftError> {
-        let baseline_data = sort_baseline_data(&baseline_data)?;
+        let baseline_data = sort_baseline_data(baseline_data)?;
         self.n_bins = self.q_type.compute_num_bins(&baseline_data);
         self.init_baseline_hist(&baseline_data)?;
         Ok(())
@@ -288,6 +290,30 @@ impl<T: Hash + Ord + Clone> BaselineCategoricalBins<T> {
         I::IntoIter: ExactSizeIterator,
     {
         self.define_bins(baseline_data)
+    }
+
+    pub(crate) fn iter<'a>(&'a self) -> CategoricalBaselineIter<'a, T> {
+        let iter = self.idx_map.iter();
+        CategoricalBaselineIter { iter, bins: self }
+    }
+}
+
+pub(crate) struct CategoricalBaselineIter<'a, T: Hash + Ord + Clone> {
+    iter: HashMapIter<'a, T, usize>,
+    bins: &'a BaselineCategoricalBins<T>,
+}
+
+impl<'a, T: Hash + Ord + Clone> Iterator for CategoricalBaselineIter<'a, T> {
+    type Item = (&'a T, f64);
+
+    fn next(&mut self) -> Option<Self::Item> {
+        let Some((key, idx)) = self.iter.next() else {
+            return None;
+        };
+
+        let bin_value = self.bins.baseline_bins[*idx];
+
+        Some((key, bin_value))
     }
 }
 

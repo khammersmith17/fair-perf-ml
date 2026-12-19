@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from enum import Enum
-from typing import Any, NamedTuple, Protocol, Self, cast
+from typing import Any, NamedTuple, Protocol, Self, TypeAlias, cast
 
 import numpy as np
 from fair_perf_ml._internal import _extract_sequence_type
@@ -148,7 +148,7 @@ class LabeledBiasSegmentation[T: SegmentationValueBounds](BiasSegmentationProtoc
         return int(value == self._value)
 
     def _label_batch(self, values: Sequence[T]) -> NDArray[np.int8]:
-        arr = np.array(values)
+        arr = np.asarray(values)
         return (arr == self._value).astype(np.int8)
 
     @property
@@ -197,16 +197,14 @@ class ThresholdBiasSegmentation[T: SegmentationValueBounds](BiasSegmentationProt
                 raise RuntimeError("State is invalid, please file an issue")
 
     def _label_batch(self, values: Sequence[T]) -> NDArray[np.int8]:
-        arr = np.array(values)
+        arr = np.asarray(values)
         match self._threshold_type:
             case BiasSegmentationThresholdType.GreaterThanEqualTo:
                 return (arr >= self._value).astype(np.int8)
             case BiasSegmentationThresholdType.GreaterThan:
                 return ((arr >= self._value) & (arr != self._value)).astype(np.int8)
             case BiasSegmentationThresholdType.LessThanEqualTo:
-                return ((~(arr >= self._value)) | (arr == self._value)).astype(
-                    np.int8
-                )
+                return ((~(arr >= self._value)) | (arr == self._value)).astype(np.int8)
             case BiasSegmentationThresholdType.LessThan:
                 return (~(arr >= self._value)).astype(np.int8)
             case _:
@@ -328,10 +326,32 @@ class _ExplicitAnalysisArgs(NamedTuple):
     for explicit ad hoc bias logic.
     """
 
-    data: NDArray[np.float64] | NDArray[np.str_]
+    data: NDArray
     threshold: float | None
     label: str | None
     threshold_type: BiasSegmentationThresholdType | None
+
+
+# Native-endian numeric dtypes the Rust core reads directly from the numpy buffer.
+_NATIVE_NUMERIC_DTYPES = frozenset(
+    np.dtype(t)
+    for t in (
+        np.float32,
+        np.float64,
+        np.int8,
+        np.int16,
+        np.int32,
+        np.int64,
+        np.uint8,
+        np.uint16,
+        np.uint32,
+        np.uint64,
+    )
+)
+
+
+def _is_type_native(t: TypeAlias) -> bool:
+    return t in _NATIVE_NUMERIC_DTYPES
 
 
 def _construct_explicit_bias_args[
@@ -356,14 +376,16 @@ def _cast_sequence_and_label_thres[
     """
     Apply segmentation and class labeling for thresholded segmentation.
     """
+    payload_data = payload._payload
     try:
-        data = np.fromiter(
-            (float(v) for v in payload._payload),
-            count=len(payload._payload),
-            dtype=np.float64,
-        )
+        # Numeric arrays the Rust core can read are passed through without a copy,
+        # everything else is converted to float64 in a single pass.
+        if isinstance(payload_data, np.ndarray) and _is_type_native(payload_data.dtype):
+            data = payload_data
+        else:
+            data = np.asarray(payload_data, dtype=np.float64)
         thres = float(payload._seg_criteria._seg_value)
-    except ValueError as exc:
+    except (ValueError, TypeError) as exc:
         raise ValueError(
             "Data must be castable to float when using threshold segmentation"
         ) from exc
@@ -382,12 +404,18 @@ def _cast_sequence_and_label_label[
     """
     Apply segmentation and class labeling for labeled segmentation.
     """
+    payload_data = payload._payload
     try:
-        data = np.fromiter(
-            (str(v) for v in payload._payload),
-            count=len(payload._payload),
-            dtype=object,
-        )
+        # numpy unicode arrays are read directly by the Rust core, anything else
+        # is cast element-wise to str.
+        if isinstance(payload_data, np.ndarray) and payload_data.dtype.kind == "U":
+            data = payload_data
+        else:
+            data = np.fromiter(
+                (str(v) for v in payload_data),
+                count=len(payload_data),
+                dtype=object,
+            )
     except ValueError as exc:
         raise ValueError(
             "Data must be castable to str when using label segmentation"

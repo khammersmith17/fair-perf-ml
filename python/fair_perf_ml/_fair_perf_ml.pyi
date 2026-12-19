@@ -413,11 +413,11 @@ class PyContinuousDataDrift:
         """
         ...
 
-    def export_baseline(self) -> list[float]:
+    def export_baseline(self) -> NDArray[np.float64]:
         """
         Export the baseline as a normalised probability distribution.
 
-        Returns a list of floats (one per bin) that sum to 1.0.
+        Returns a float64 numpy array (one entry per bin) that sums to 1.0.
         """
         ...
 
@@ -561,16 +561,17 @@ class PyStreamingContinuousDataDriftFlush:
         """Number of histogram bins derived from the baseline dataset."""
         ...
 
-    def export_snapshot(self) -> dict[str, list[float]]:
+    def export_snapshot(self) -> dict[str, NDArray[np.float64]]:
         """
         Export a point-in-time snapshot of the runtime distribution.
 
-        Returns a dict mapping bin labels to per-bin sample counts.
+        Returns a dict with keys ``"binEdges"``, ``"baselineBins"`` and
+        ``"streamBins"``, each a float64 numpy array. Bin values are proportions.
         """
         ...
 
-    def export_baseline(self) -> list[float]:
-        """Export the baseline histogram as a plain dict."""
+    def export_baseline(self) -> NDArray[np.float64]:
+        """Export the baseline histogram as a float64 numpy array of proportions."""
         ...
 
     def flush(self) -> None:
@@ -648,16 +649,17 @@ class PyStreamingContinuousDataDriftDecay:
         """Number of histogram bins derived from the baseline dataset."""
         ...
 
-    def export_snapshot(self) -> dict[str, list[float]]:
+    def export_snapshot(self) -> dict[str, NDArray[np.float64]]:
         """
         Export a point-in-time snapshot of the decayed runtime distribution.
 
-        Returns a dict mapping bin labels to per-bin effective weights.
+        Returns a dict with keys ``"binEdges"``, ``"baselineBins"`` and
+        ``"streamBins"``, each a float64 numpy array. Bin values are proportions.
         """
         ...
 
-    def export_baseline(self) -> list[float]:
-        """Export the baseline histogram as a plain dict."""
+    def export_baseline(self) -> NDArray[np.float64]:
+        """Export the baseline histogram as a float64 numpy array of proportions."""
         ...
 
 

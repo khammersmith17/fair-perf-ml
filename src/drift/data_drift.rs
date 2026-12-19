@@ -115,7 +115,7 @@ impl StreamingDataDriftMark for DecayModeMark {}
 /// [`Scott`]: QuantileType::Scott
 /// [`Sturges`]: QuantileType::Sturges
 pub struct ContinuousDataDrift {
-    baseline: BaselineContinuousBins,
+    pub(crate) baseline: BaselineContinuousBins,
     rt_bins: Vec<f64>,
 }
 
@@ -284,7 +284,7 @@ impl ContinuousDataDrift {
 /// [`Scott`]: QuantileType::Scott
 /// [`Sturges`]: QuantileType::Sturges
 pub struct StreamingContinuousDataDrift<M> {
-    baseline: BaselineContinuousBins,
+    pub(crate) baseline: BaselineContinuousBins,
     stream_bins: Vec<f64>,
     total_stream_size: f64,
     mode: StreamModeInner,
@@ -597,20 +597,27 @@ impl<M: StreamingDataDriftMark> StreamingContinuousDataDrift<M> {
     ///
     /// Returns [`DriftError::EmptyRuntimeData`] if no data has been accumulated.
     pub fn export_snapshot(&self) -> Result<HashMap<String, Vec<f64>>, DriftError> {
-        if self.total_stream_size == 0_f64 {
-            return Err(DriftError::EmptyRuntimeData);
-        }
+        let bin_ratio_snapshot = self.stream_bin_ratios()?.collect();
         // determine snapshot shape
         let mut table: HashMap<String, Vec<f64>> = HashMap::with_capacity(3);
         table.insert("binEdges".into(), self.baseline.bin_edges.clone());
         table.insert("baselineBins".into(), self.export_baseline());
-        let bin_ratio_snapshot = self
-            .stream_bins
-            .iter()
-            .map(|v| *v / self.total_stream_size)
-            .collect();
         table.insert("streamBins".into(), bin_ratio_snapshot);
         Ok(table)
+    }
+
+    /// Lazily yield the proportional bin distribution of the currently accumulated stream data,
+    /// letting callers write the ratios directly into their own buffer.
+    ///
+    /// Returns [`DriftError::EmptyRuntimeData`] if no data has been accumulated.
+    pub(crate) fn stream_bin_ratios(
+        &self,
+    ) -> Result<impl ExactSizeIterator<Item = f64> + '_, DriftError> {
+        if self.total_stream_size == 0_f64 {
+            return Err(DriftError::EmptyRuntimeData);
+        }
+        let total = self.total_stream_size;
+        Ok(self.stream_bins.iter().map(move |v| *v / total))
     }
 
     /// Export a the baseline bin proportions. Returns an owned `Vec<f64>`, which contains the
@@ -1164,10 +1171,8 @@ impl<T: Hash + Ord + Clone, M: StreamingDataDriftMark> StreamingCategoricalDataD
     ///
     /// [`total_samples`]: StreamingCategoricalDataDrift::total_samples
     pub fn export_snapshot(&self) -> HashMap<T, f64> {
-        self.baseline
-            .idx_map
-            .iter()
-            .map(|(feat_name, i)| (feat_name.clone(), self.stream_bins[*i]))
+        self.iter_snapshot()
+            .map(|(feat_name, count)| (feat_name.clone(), count))
             .collect()
     }
 
@@ -1175,6 +1180,20 @@ impl<T: Hash + Ord + Clone, M: StreamingDataDriftMark> StreamingCategoricalDataD
     /// represents the fraction of baseline samples with that label.
     pub fn export_baseline(&self) -> HashMap<T, f64> {
         self.baseline.export_baseline()
+    }
+
+    /// Iterate the stream as (label, raw bin count) pairs, borrowing the labels. The "other"
+    /// bin is not included.
+    pub(crate) fn iter_snapshot(&self) -> impl Iterator<Item = (&T, f64)> + '_ {
+        self.baseline
+            .idx_map
+            .iter()
+            .map(|(feat_name, i)| (feat_name, self.stream_bins[*i]))
+    }
+
+    /// Iterate the baseline as (label, proportion) pairs, borrowing the labels.
+    pub(crate) fn iter_baseline(&self) -> impl Iterator<Item = (&T, f64)> + '_ {
+        self.baseline.iter()
     }
 
     fn init_stream_bins(&mut self) {

@@ -3,7 +3,9 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 
+import numpy as np
 from fair_perf_ml._internal import FloatingPointDataSlice
+from numpy.typing import NDArray
 
 from .._fair_perf_ml import (PyStreamingCategoricalDataDriftDecay,
                              PyStreamingCategoricalDataDriftFlush,
@@ -57,7 +59,7 @@ class DataDriftStreamingBase[T, R, B](ABC):
 
 
 class StreamingContinuousDataDriftFlush(
-    DataDriftStreamingBase[float, dict[str, list[float]], list[float]]
+    DataDriftStreamingBase[float, dict[str, NDArray[np.float64]], NDArray[np.float64]]
 ):
     __slots__ = "_inner"
 
@@ -104,10 +106,10 @@ class StreamingContinuousDataDriftFlush(
     def num_bins(self) -> int:
         return self._inner.n_bins
 
-    def export_snapshot(self) -> dict[str, list[float]]:
+    def export_snapshot(self) -> dict[str, NDArray[np.float64]]:
         return self._inner.export_snapshot()
 
-    def export_baseline(self) -> list[float]:
+    def export_baseline(self) -> NDArray[np.float64]:
         return self._inner.export_baseline()
 
     def flush(self):
@@ -118,7 +120,7 @@ class StreamingContinuousDataDriftFlush(
 
 
 class StreamingContinuousDataDriftDecay(
-    DataDriftStreamingBase[float, dict[str, list[float]], list[float]]
+    DataDriftStreamingBase[float, dict[str, NDArray[np.float64]], NDArray[np.float64]]
 ):
     __slots__ = "_inner"
 
@@ -164,10 +166,10 @@ class StreamingContinuousDataDriftDecay(
     def num_bins(self) -> int:
         return self._inner.n_bins
 
-    def export_snapshot(self) -> dict[str, list[float]]:
+    def export_snapshot(self) -> dict[str, NDArray[np.float64]]:
         return self._inner.export_snapshot()
 
-    def export_baseline(self) -> list[float]:
+    def export_baseline(self) -> NDArray[np.float64]:
         return self._inner.export_baseline()
 
 

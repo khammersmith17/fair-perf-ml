@@ -17,7 +17,8 @@ pub(crate) mod py_api {
     };
     use std::collections::HashMap;
 
-    // Allowing the large number of arguments given this crosses FFI boundary.
+    // Allowing the large number of arguments given this crosses FFI boundary and given the
+    // complexity of the task.
     #[allow(clippy::too_many_arguments)]
     #[pyfunction]
     #[pyo3(signature = (

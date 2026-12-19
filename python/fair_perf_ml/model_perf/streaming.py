@@ -117,7 +117,7 @@ class BinaryClassificationStreaming[T: LabelBound](LabeledStreamingBase[T]):
         return int(value == self._label)
 
     def _apply_label_batch(self, value_slice: Sequence[T]) -> NDArray[np.int32]:
-        arr = np.array(value_slice)
+        arr = np.asarray(value_slice)
         return (arr == self._label).astype(np.int32)
 
     def update_stream(self, y_true: T, y_pred: T) -> None:

@@ -7,7 +7,9 @@ pub(crate) mod py_api {
         model_perf_logistic_regression_analysis, regression_performance_runtime,
         ModelPerformanceError,
     };
-    use crate::data_handler::py_types_handler::{determine_type, report_to_py_dict, PassedType};
+    use crate::data_handler::py_types_handler::{
+        determine_type, map_numeric_f64, report_to_py_dict, PassedType,
+    };
     use crate::metrics::{
         ClassificationMetricVec, LinearRegressionMetricVec, LogisticRegressionMetricVec,
         FULL_BINARY_CLASSIFICATION_METRICS, FULL_LOGISTIC_REGRESSION_METRICS,
@@ -154,26 +156,13 @@ pub(crate) mod py_api {
         arr: &Bound<'_, PyUntypedArray>,
         passed_type: PassedType,
     ) -> Result<Vec<f32>, PyErr> {
-        let mut data_container: Vec<f32> = Vec::with_capacity(arr.len()?);
-        // pulls the py data type out
-        // applying labels as usize
-
+        // Read directly off of a borrowed view of the numpy buffer.
         match passed_type {
-            PassedType::Float(_) => {
-                for item in arr.try_iter()? {
-                    let data = item?.extract::<f64>()? as f32;
-                    data_container.push(data);
-                }
+            PassedType::Float(_) | PassedType::Integer(_) => {
+                map_numeric_f64(arr, &passed_type, |v| v as f32)
             }
-            PassedType::Integer(_) => {
-                for item in arr.try_iter()? {
-                    let data = item?.extract::<f32>()?;
-                    data_container.push(data)
-                }
-            }
-            _ => return Err(ModelPerformanceError::UnsupportedTypeError.into()),
-        };
-        Ok(data_container)
+            _ => Err(ModelPerformanceError::UnsupportedTypeError.into()),
+        }
     }
 
     #[pyfunction]

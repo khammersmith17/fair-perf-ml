@@ -9,7 +9,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from enum import Enum
-from typing import Protocol
+from typing import Protocol, cast
 
 import numpy as np
 from fair_perf_ml._internal import FloatingPointDataSlice
@@ -67,24 +67,27 @@ class DataDriftParameterValidationError(Exception):
     """
 
 
-def _cast_to_numpy_float_arr(arr: FloatingPointDataSlice) -> NDArray:
+def _cast_to_numpy_float_arr(arr: FloatingPointDataSlice) -> NDArray[np.float64]:
     """
-    Convert a non numpy arr to numpy array of float64.
+    Coerce to a contiguous numpy array of float64, as the Rust core reads the
+    buffer directly as a f64 slice. No copy is made when the input is already a
+    contiguous float64 array; other dtypes and iterables are converted in a
+    single pass.
     """
-    if not isinstance(arr, np.ndarray):
-        try:
-            arr = np.array([float(item) for item in arr], dtype=np.float64)
-        except ValueError:
-            raise DataDriftParameterValidationError(
-                "Data in iterable must be castable to float"
-            )
-    return arr
+    try:
+        return np.ascontiguousarray(arr, dtype=np.float64)
+    except (ValueError, TypeError) as exc:
+        raise DataDriftParameterValidationError(
+            "Data in iterable must be castable to float"
+        ) from exc
 
 
 def _cast_to_string_iterable(arr: Sequence[StringBound]) -> list[str]:
     """
     Iterable of something that can be casted to a string to a Iterable[str].
     """
+    if isinstance(arr, np.ndarray) and cast(NDArray, arr).dtype.kind in ("O", "U"):
+        return cast(NDArray, arr).tolist()
     return list(map(str, arr))
 
 
@@ -168,7 +171,7 @@ class DataDriftDiscreteBase[T, B](ABC):
     def export_baseline(self) -> B: ...
 
 
-class ContinuousDataDrift(DataDriftDiscreteBase[float, list[float]]):
+class ContinuousDataDrift(DataDriftDiscreteBase[float, NDArray[np.float64]]):
     """
     Detects distributional drift in continuous (floating-point) features between
     a fixed baseline dataset and a runtime dataset.
@@ -271,13 +274,13 @@ class ContinuousDataDrift(DataDriftDiscreteBase[float, list[float]]):
             typed_data, list(map(_map_drift_metric_type, drift_metrics))
         )
 
-    def export_baseline(self) -> list[float]:
+    def export_baseline(self) -> NDArray[np.float64]:
         """
         Export the baseline as a normalized probability distribution.
 
         Returns:
-            A list of floats, one per bin, where each value is the fraction of
-            baseline samples that fall into that bin. Values sum to 1.0.
+            A float64 numpy array, one entry per bin, where each value is the
+            fraction of baseline samples that fall into that bin. Values sum to 1.0.
         """
         return self._inner.export_baseline()
 

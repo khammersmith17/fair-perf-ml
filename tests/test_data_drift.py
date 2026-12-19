@@ -350,7 +350,9 @@ def test_cont_flush_export_snapshot_returns_dict():
 def test_cont_flush_export_baseline_sums_to_one():
     s = _make_cont_flush()
     bl = s.export_baseline()
-    assert isinstance(bl, list)
+    assert isinstance(bl, np.ndarray)
+    assert bl.dtype == np.float64
+    assert abs(bl.sum() - 1.0) < 1e-9
 
 
 def test_cont_flush_resets_stream():
