@@ -1,6 +1,6 @@
 [package]
 name = "fair_perf_ml"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = """This crate provides utilities for Machine Learning and data observability. \
 It inlcudes utilities for discrete analysis and components that can be used to build a real time observability service. \
