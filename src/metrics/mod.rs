@@ -29,7 +29,7 @@ impl MachineLearningMetric for LinearRegressionEvaluationMetric {}
 #[cfg(feature = "python")]
 pub(crate) mod py_ml_metric {
     use crate::impl_metrics_table;
-    use pyo3::{sync::GILOnceCell, types::PyString, Bound, Py, Python};
+    use pyo3::{sync::PyOnceLock, types::PyString, Bound, Py, Python};
 
     /// Coerce to a Python string an intern it.
     pub(crate) trait PyMachineLearningMetric: super::MachineLearningMetric {

@@ -233,7 +233,7 @@ pub(crate) mod py_types_handler {
         T: numpy::Element + Copy,
         F: Fn(T) -> R,
     {
-        let typed_array = array.downcast::<PyArray1<T>>()?;
+        let typed_array = array.cast::<PyArray1<T>>()?;
         let readonly = typed_array.readonly();
         Ok(readonly.as_array().iter().map(|v| f(*v)).collect())
     }
@@ -277,7 +277,7 @@ pub(crate) mod py_types_handler {
     ) -> PyResult<Vec<i16>> {
         let mut labeled_array: Vec<i16> = Vec::with_capacity(array.len());
         for item in array.try_iter()? {
-            let is_eq = item?.downcast::<PyString>()?.to_str()? == label;
+            let is_eq = item?.cast::<PyString>()?.to_str()? == label;
             labeled_array.push(i16::from(is_eq));
         }
         Ok(labeled_array)
@@ -361,7 +361,7 @@ pub(crate) mod py_types_handler {
         L: PartialOrd,
         V: std::hash::Hash + Eq,
     {
-        let typed_array = array.downcast::<PyArray1<T>>()?;
+        let typed_array = array.cast::<PyArray1<T>>()?;
         let readonly = typed_array.readonly();
         let array_view = readonly.as_array();
 
@@ -404,7 +404,7 @@ pub(crate) mod py_types_handler {
         // Generate a labeled array based on the observed type.
         let labeled_array: Vec<i16> = match pred_type {
             PassedType::Bool => {
-                let typed_array = array.downcast::<BoolNpArray1>()?;
+                let typed_array = array.cast::<BoolNpArray1>()?;
                 let readonly = typed_array.readonly();
                 let array_view = readonly.as_array();
 

@@ -28,7 +28,7 @@ macro_rules! impl_metrics_table {
     ($metric: ty, $table: expr) => {
         impl PyMachineLearningMetric for $metric {
             fn py_interned_table(py: Python<'_>) -> &'static [Py<PyString>] {
-                static TABLE: GILOnceCell<Vec<Py<PyString>>> = GILOnceCell::new();
+                static TABLE: PyOnceLock<Vec<Py<PyString>>> = PyOnceLock::new();
                 // Unbind the static table from the GIL.
                 TABLE.get_or_init(py, || {
                     $table
