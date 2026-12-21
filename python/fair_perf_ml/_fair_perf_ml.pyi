@@ -9,7 +9,7 @@ module directly.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypedDict
 
 import numpy as np
 from numpy.typing import NDArray
@@ -29,6 +29,26 @@ _DriftSnapshot = dict[str, float]
 
 # {"metric_name": value, ...}
 _PerformanceSnapshot = dict[str, float]
+
+# Drift export payloads. Keys match the fields of the same-named models in
+# ``fair_perf_ml.models``, which the Python wrappers construct from them.
+class _ContinuousBaselineExport(TypedDict):
+    bin_edges: NDArray[np.float64]
+    bins: NDArray[np.float64]
+
+class _CategoricalBaselineExport(TypedDict):
+    bins: dict[str, float]
+
+class _ContinuousRuntimeSnapshot(TypedDict):
+    bin_edges: NDArray[np.float64]
+    baseline_bins: NDArray[np.float64]
+    stream_bins: NDArray[np.float64]
+    total_samples: float
+
+class _CategoricalRuntimeSnapshot(TypedDict):
+    bins: dict[str, float]
+    unseen: float
+    total_samples: float
 
 # ============================================================================
 # Data bias
@@ -413,11 +433,11 @@ class PyContinuousDataDrift:
         """
         ...
 
-    def export_baseline(self) -> NDArray[np.float64]:
+    def export_baseline(self) -> _ContinuousBaselineExport:
         """
-        Export the baseline as a normalised probability distribution.
+        Export the baseline histogram bin edges and normalised distribution.
 
-        Returns a float64 numpy array (one entry per bin) that sums to 1.0.
+        The ``bins`` proportions (one entry per bin) sum to 1.0.
         """
         ...
 
@@ -471,11 +491,11 @@ class PyCategoricalDataDrift:
         """
         ...
 
-    def export_baseline(self) -> dict[str, float]:
+    def export_baseline(self) -> _CategoricalBaselineExport:
         """
         Export the baseline as a normalised label frequency map.
 
-        Returns a dict mapping each label to its fraction of the baseline
+        ``bins`` maps each baseline label to its fraction of the baseline
         dataset.  Values sum to 1.0.
         """
         ...
@@ -561,17 +581,17 @@ class PyStreamingContinuousDataDriftFlush:
         """Number of histogram bins derived from the baseline dataset."""
         ...
 
-    def export_snapshot(self) -> dict[str, NDArray[np.float64]]:
+    def export_snapshot(self) -> _ContinuousRuntimeSnapshot:
         """
-        Export a point-in-time snapshot of the runtime distribution.
+        Export a point-in-time snapshot of the runtime distribution: bin edges,
+        baseline and stream proportions, and the stream sample count.
 
-        Returns a dict with keys ``"binEdges"``, ``"baselineBins"`` and
-        ``"streamBins"``, each a float64 numpy array. Bin values are proportions.
+        Raises if no runtime data has been accumulated.
         """
         ...
 
-    def export_baseline(self) -> NDArray[np.float64]:
-        """Export the baseline histogram as a float64 numpy array of proportions."""
+    def export_baseline(self) -> _ContinuousBaselineExport:
+        """Export the baseline histogram bin edges and proportions."""
         ...
 
     def flush(self) -> None:
@@ -649,17 +669,17 @@ class PyStreamingContinuousDataDriftDecay:
         """Number of histogram bins derived from the baseline dataset."""
         ...
 
-    def export_snapshot(self) -> dict[str, NDArray[np.float64]]:
+    def export_snapshot(self) -> _ContinuousRuntimeSnapshot:
         """
-        Export a point-in-time snapshot of the decayed runtime distribution.
+        Export a point-in-time snapshot of the decayed runtime distribution: bin
+        edges, baseline and stream proportions, and the effective sample count.
 
-        Returns a dict with keys ``"binEdges"``, ``"baselineBins"`` and
-        ``"streamBins"``, each a float64 numpy array. Bin values are proportions.
+        Raises if no runtime data has been accumulated.
         """
         ...
 
-    def export_baseline(self) -> NDArray[np.float64]:
-        """Export the baseline histogram as a float64 numpy array of proportions."""
+    def export_baseline(self) -> _ContinuousBaselineExport:
+        """Export the baseline histogram bin edges and proportions."""
         ...
 
 
@@ -729,17 +749,18 @@ class PyStreamingCategoricalDataDriftFlush:
         """Number of distinct category bins in the baseline dataset."""
         ...
 
-    def export_snapshot(self) -> dict[str, float]:
+    def export_snapshot(self) -> _CategoricalRuntimeSnapshot:
         """
-        Export a point-in-time snapshot of the runtime label distribution.
+        Export a point-in-time snapshot of the runtime label distribution since
+        the last flush: per-label proportions, the ``unseen`` label share, and
+        the stream sample count.
 
-        Returns a dict mapping each label to its accumulated count since the
-        last flush.
+        Raises if no runtime data has been accumulated.
         """
         ...
 
-    def export_baseline(self) -> dict:
-        """Export the baseline label frequency map as a plain dict."""
+    def export_baseline(self) -> _CategoricalBaselineExport:
+        """Export the baseline label frequency map."""
         ...
 
     def flush(self) -> None:
@@ -813,17 +834,18 @@ class PyStreamingCategoricalDataDriftDecay:
         """Number of distinct category bins in the baseline dataset."""
         ...
 
-    def export_snapshot(self) -> dict[str, float]:
+    def export_snapshot(self) -> _CategoricalRuntimeSnapshot:
         """
         Export a point-in-time snapshot of the decayed runtime label
-        distribution.
+        distribution: per-label proportions, the ``unseen`` label share, and the
+        effective sample count.
 
-        Returns a dict mapping each label to its effective accumulated weight.
+        Raises if no runtime data has been accumulated.
         """
         ...
 
-    def export_baseline(self) -> dict:
-        """Export the baseline label frequency map as a plain dict."""
+    def export_baseline(self) -> _CategoricalBaselineExport:
+        """Export the baseline label frequency map."""
         ...
 
 

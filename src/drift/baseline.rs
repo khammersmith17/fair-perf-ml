@@ -1,12 +1,9 @@
 use super::distribution::QuantileType;
 use crate::errors::DriftError;
-use ahash::{HashMap, HashMapExt};
 use std::borrow::Borrow;
 use std::borrow::Cow;
-use std::collections::hash_map::Iter as HashMapIter;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::hash::Hash;
-use std::iter::Iterator;
 
 // Take the baseline bin counts and compute the proportional bin sizes based on total population
 // size.
@@ -165,10 +162,6 @@ impl BaselineContinuousBins {
         i.clamp(0, self.n_bins - 1)
     }
 
-    pub(crate) fn export_baseline(&self) -> Vec<f64> {
-        self.baseline_hist.clone()
-    }
-
     // call into init method
     pub(crate) fn reset(&mut self, baseline_data: &[f64]) -> Result<(), DriftError> {
         let baseline_data = sort_baseline_data(baseline_data)?;
@@ -183,12 +176,22 @@ impl BaselineContinuousBins {
 * the lookup app, comparable, and
 * */
 
+/// Label to bin index map for categorical data. Uses foldhash, as the std SipHash is slow for the
+/// short string keys that are typical for categorical labels.
+pub(crate) type IdxMap<T> = HashMap<T, usize, foldhash::fast::RandomState>;
+
+/// Construct an empty [IdxMap] with the configured hasher.
+#[inline]
+pub(crate) fn new_idx_map<T>(capacity: usize) -> IdxMap<T> {
+    HashMap::with_capacity_and_hasher(capacity, foldhash::fast::RandomState::default())
+}
+
 // idx_map holds the bin for a particular data value.
 // Baseline bins are the histogram generated on baseline data, and other label represents the
 // "other" bucket for when a discrete value not seen in the baseline set is observed.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct BaselineCategoricalBins<T: Hash + Ord + Clone> {
-    pub(crate) idx_map: HashMap<T, usize>,
+    pub(crate) idx_map: IdxMap<T>,
     pub(crate) baseline_bins: Vec<f64>,
 }
 
@@ -207,7 +210,7 @@ impl<T: Hash + Ord + Clone> BaselineCategoricalBins<T> {
         I: IntoIterator<Item = &'a Q>,
         I::IntoIter: ExactSizeIterator,
     {
-        let idx_map: HashMap<T, usize> = HashMap::new();
+        let idx_map: IdxMap<T> = new_idx_map(0);
         let mut this = BaselineCategoricalBins {
             idx_map,
             baseline_bins: Vec::new(),
@@ -230,14 +233,6 @@ impl<T: Hash + Ord + Clone> BaselineCategoricalBins<T> {
         } else {
             self.baseline_bins.len() - 1
         }
-    }
-
-    /// Export the baseline histogram.
-    pub(crate) fn export_baseline(&self) -> HashMap<T, f64> {
-        self.idx_map
-            .iter()
-            .map(|(feat_name, i)| (feat_name.clone(), self.baseline_bins[*i]))
-            .collect()
     }
 
     /// Common methods to define bins. Used both at construction and when baseline bins are
@@ -290,30 +285,6 @@ impl<T: Hash + Ord + Clone> BaselineCategoricalBins<T> {
         I::IntoIter: ExactSizeIterator,
     {
         self.define_bins(baseline_data)
-    }
-
-    pub(crate) fn iter<'a>(&'a self) -> CategoricalBaselineIter<'a, T> {
-        let iter = self.idx_map.iter();
-        CategoricalBaselineIter { iter, bins: self }
-    }
-}
-
-pub(crate) struct CategoricalBaselineIter<'a, T: Hash + Ord + Clone> {
-    iter: HashMapIter<'a, T, usize>,
-    bins: &'a BaselineCategoricalBins<T>,
-}
-
-impl<'a, T: Hash + Ord + Clone> Iterator for CategoricalBaselineIter<'a, T> {
-    type Item = (&'a T, f64);
-
-    fn next(&mut self) -> Option<Self::Item> {
-        let Some((key, idx)) = self.iter.next() else {
-            return None;
-        };
-
-        let bin_value = self.bins.baseline_bins[*idx];
-
-        Some((key, bin_value))
     }
 }
 

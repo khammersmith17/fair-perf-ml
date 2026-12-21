@@ -1,6 +1,8 @@
 from enum import Enum
 from typing import TypeAlias, TypedDict
 
+import numpy as np
+from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict
 
 
@@ -148,6 +150,45 @@ class ModelPerformanceReport(BaseModel):
     def model_dump(self, **kwargs) -> dict:
         kwargs.setdefault("mode", "json")
         return super().model_dump(**kwargs)
+
+
+# Drift baseline exports and runtime snapshots. Bin values are proportions; raw counts can be
+# recovered by multiplying through by `total_samples`.
+class ContinuousBaselineExport(BaseModel):
+    """Continuous baseline distribution, with the bin edges needed to interpret it."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, arbitrary_types_allowed=True)
+    bin_edges: NDArray[np.float64]
+    bins: NDArray[np.float64]
+
+
+class CategoricalBaselineExport(BaseModel):
+    """Categorical baseline distribution, mapping each baseline label to its share."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+    bins: dict[str, float]
+
+
+class ContinuousRuntimeSnapshot(BaseModel):
+    """Point-in-time snapshot of a continuous runtime stream against its baseline."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True, arbitrary_types_allowed=True)
+    bin_edges: NDArray[np.float64]
+    baseline_bins: NDArray[np.float64]
+    stream_bins: NDArray[np.float64]
+    total_samples: float
+
+
+class CategoricalRuntimeSnapshot(BaseModel):
+    """
+    Point-in-time snapshot of a categorical runtime stream against its baseline.
+    `unseen` is the share of stream samples with labels absent from the baseline.
+    """
+
+    model_config = ConfigDict(extra="forbid", frozen=True, strict=True)
+    bins: dict[str, float]
+    unseen: float
+    total_samples: float
 
 
 type DataBiasDriftMetric = DataBiasMetric | str

@@ -1,3 +1,14 @@
+mod export;
+mod snapshot;
+pub use export::{
+    CategoricalBaselineExport, CategoricalBaselineView, ContinuousBaselineExport,
+    ContinuousBaselineView,
+};
+pub use snapshot::{
+    CategoricalRuntimeSnapshot, CategoricalRuntimeSnapshotView, ContinuousRuntimeSnapshot,
+    ContinuousRuntimeSnapshotView,
+};
+
 use crate::metrics;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;

@@ -1,6 +1,8 @@
 from enum import Enum
 from typing import TypeAlias, TypedDict
 
+import numpy as np
+from numpy.typing import NDArray
 from pydantic import BaseModel
 
 class DriftReport(TypedDict):
@@ -116,6 +118,24 @@ class BinaryClassificationReport(BaseModel):
 class ModelPerformanceReport(BaseModel):
     model_type: ModelType
     performance_data: LinearRegressionReport | LogisticRegressionReport | BinaryClassificationReport
+
+class ContinuousBaselineExport(BaseModel):
+    bin_edges: NDArray[np.float64]
+    bins: NDArray[np.float64]
+
+class CategoricalBaselineExport(BaseModel):
+    bins: dict[str, float]
+
+class ContinuousRuntimeSnapshot(BaseModel):
+    bin_edges: NDArray[np.float64]
+    baseline_bins: NDArray[np.float64]
+    stream_bins: NDArray[np.float64]
+    total_samples: float
+
+class CategoricalRuntimeSnapshot(BaseModel):
+    bins: dict[str, float]
+    unseen: float
+    total_samples: float
 
 type DataBiasDriftMetric = DataBiasMetric | str
 type ModelBiasDriftMetric = ModelBiasMetric | str

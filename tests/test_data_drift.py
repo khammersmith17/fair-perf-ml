@@ -8,6 +8,10 @@ from fair_perf_ml.drift.streaming import (StreamingCategoricalDataDriftDecay,
                                           StreamingCategoricalDataDriftFlush,
                                           StreamingContinuousDataDriftDecay,
                                           StreamingContinuousDataDriftFlush)
+from fair_perf_ml.models import (CategoricalBaselineExport,
+                                 CategoricalRuntimeSnapshot,
+                                 ContinuousBaselineExport,
+                                 ContinuousRuntimeSnapshot)
 
 # ---------------------------------------------------------------------------
 # Reference data — mirrored from Rust core tests in drift/mod.rs
@@ -190,13 +194,15 @@ def test_cont_drift_quantile_type_string():
 def test_cont_drift_export_baseline_sums_to_one():
     d = ContinuousDataDrift(CONT_BASELINE)
     bl = d.export_baseline()
-    assert abs(sum(bl) - 1.0) < 1e-9
+    assert isinstance(bl, ContinuousBaselineExport)
+    assert abs(bl.bins.sum() - 1.0) < 1e-9
 
 
 def test_cont_drift_export_baseline_length_matches_num_bins():
     d = ContinuousDataDrift(CONT_BASELINE)
     bl = d.export_baseline()
-    assert len(bl) == d.num_bins
+    assert len(bl.bins) == d.num_bins
+    assert len(bl.bin_edges) > 0
 
 
 def test_cont_drift_reset_baseline_changes_distribution():
@@ -261,8 +267,8 @@ def test_cat_drift_num_bins_is_unique_labels_plus_one():
 def test_cat_drift_export_baseline_sums_to_one():
     d = CategoricalDataDrift(CAT_BASELINE)
     bl = d.export_baseline()
-    # export_baseline returns a list of floats (one per bin including overflow)
-    assert abs(sum(bl.values()) - 1.0) < 1e-9
+    assert isinstance(bl, CategoricalBaselineExport)
+    assert abs(sum(bl.bins.values()) - 1.0) < 1e-9
 
 
 def test_cat_drift_reset_baseline_changes_distribution():
@@ -339,20 +345,22 @@ def test_cont_flush_multiple_criteria_correct_length():
     assert len(scores) == len(ALL_METRICS)
 
 
-def test_cont_flush_export_snapshot_returns_dict():
+def test_cont_flush_export_snapshot_returns_model():
     s = _make_cont_flush()
     s.update_stream_batch(CONT_SAME)
     snap = s.export_snapshot()
-    assert isinstance(snap, dict)
-    assert len(snap) > 0
+    assert isinstance(snap, ContinuousRuntimeSnapshot)
+    assert snap.total_samples == len(CONT_SAME)
+    assert len(snap.stream_bins) == len(snap.baseline_bins)
+    assert abs(snap.stream_bins.sum() - 1.0) < 1e-9
 
 
 def test_cont_flush_export_baseline_sums_to_one():
     s = _make_cont_flush()
     bl = s.export_baseline()
-    assert isinstance(bl, np.ndarray)
-    assert bl.dtype == np.float64
-    assert abs(bl.sum() - 1.0) < 1e-9
+    assert isinstance(bl, ContinuousBaselineExport)
+    assert bl.bins.dtype == np.float64
+    assert abs(bl.bins.sum() - 1.0) < 1e-9
 
 
 def test_cont_flush_resets_stream():
@@ -499,11 +507,21 @@ def test_cat_flush_multiple_criteria_correct_length():
     assert len(scores) == len(ALL_METRICS)
 
 
-def test_cat_flush_export_snapshot_returns_dict():
+def test_cat_flush_export_snapshot_returns_model():
     s = _make_cat_flush()
     s.update_stream_batch(CAT_SAME)
     snap = s.export_snapshot()
-    assert isinstance(snap, dict)
+    assert isinstance(snap, CategoricalRuntimeSnapshot)
+    assert snap.total_samples == len(CAT_SAME)
+    assert abs(sum(snap.bins.values()) + snap.unseen - 1.0) < 1e-9
+
+
+def test_cat_flush_export_snapshot_reports_unseen_labels():
+    s = _make_cat_flush()
+    s.update_stream_batch(["__not_in_baseline__"] * 3 + list(CAT_SAME))
+    snap = s.export_snapshot()
+    assert snap.unseen == pytest.approx(3 / (3 + len(CAT_SAME)))
+    assert "__not_in_baseline__" not in snap.bins
 
 
 def test_cat_flush_resets_stream():
@@ -596,8 +614,9 @@ def test_cat_decay_reset_baseline():
     assert score == pytest.approx(0.0, abs=1e-9)
 
 
-def test_cat_decay_export_snapshot_returns_dict():
+def test_cat_decay_export_snapshot_returns_model():
     s = _make_cat_decay()
     s.update_stream_batch(CAT_SAME)
     snap = s.export_snapshot()
-    assert isinstance(snap, dict)
+    assert isinstance(snap, CategoricalRuntimeSnapshot)
+    assert abs(sum(snap.bins.values()) + snap.unseen - 1.0) < 1e-9

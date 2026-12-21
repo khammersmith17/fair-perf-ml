@@ -2,7 +2,6 @@
 pub(crate) mod py_api {
 
     use crate::data_handler::py_types_handler::PyDictResult;
-    use crate::drift::drift_metrics::DriftContainer;
     use numpy::{array::PyArray1, PyReadonlyArray1};
     use pyo3::{intern, prelude::*, pybacked::PyBackedStr, pyclass, pymethods, types::PyDict};
     use std::num::NonZeroU64;
@@ -20,26 +19,87 @@ pub(crate) mod py_api {
             drift_metrics::DataDriftType,
         },
         errors::DriftError,
+        reporting::{
+            CategoricalBaselineView, CategoricalRuntimeSnapshotView, ContinuousBaselineView,
+            ContinuousRuntimeSnapshotView,
+        },
     };
 
-    /// Build the continuous stream snapshot. Bin edges and the baseline histogram are borrowed
-    /// slices, and the stream ratios are written directly into the numpy buffer.
-    fn continuous_snapshot_to_py_dict<'py>(
+    // The export builders below read the borrowed views of the drift types and produce dicts
+    // keyed by the field names of the matching pydantic models in `fair_perf_ml.models`, which
+    // the Python wrappers construct from them.
+
+    /// Build a `ContinuousBaselineExport`. The borrowed buffers are copied once into numpy.
+    fn continuous_baseline_to_py_dict<'py>(
         py: Python<'py>,
-        bin_edges: &[f64],
-        baseline_hist: &[f64],
-        stream_bin_ratios: impl ExactSizeIterator<Item = f64>,
+        view: ContinuousBaselineView<'_>,
     ) -> PyDictResult<'py> {
         let export = PyDict::new(py);
-        export.set_item(intern!(py, "binEdges"), PyArray1::from_slice(py, bin_edges))?;
         export.set_item(
-            intern!(py, "baselineBins"),
-            PyArray1::from_slice(py, baseline_hist),
+            intern!(py, "bin_edges"),
+            PyArray1::from_slice(py, view.bin_edges),
+        )?;
+        export.set_item(intern!(py, "bins"), PyArray1::from_slice(py, view.bins))?;
+        Ok(export)
+    }
+
+    /// Build a `ContinuousRuntimeSnapshot`. The bin edges and baseline histogram are borrowed
+    /// buffers copied once into numpy, and the stream count ratios are written directly into
+    /// the numpy buffer.
+    fn continuous_snapshot_to_py_dict<'py>(
+        py: Python<'py>,
+        view: ContinuousRuntimeSnapshotView<'_>,
+    ) -> PyDictResult<'py> {
+        let total = view.total_samples;
+        let export = PyDict::new(py);
+        export.set_item(
+            intern!(py, "bin_edges"),
+            PyArray1::from_slice(py, view.bin_edges),
         )?;
         export.set_item(
-            intern!(py, "streamBins"),
-            PyArray1::from_iter(py, stream_bin_ratios),
+            intern!(py, "baseline_bins"),
+            PyArray1::from_slice(py, view.baseline_bins),
         )?;
+        export.set_item(
+            intern!(py, "stream_bins"),
+            PyArray1::from_iter(py, view.stream_bins.iter().map(|count| *count / total)),
+        )?;
+        export.set_item(intern!(py, "total_samples"), total)?;
+        Ok(export)
+    }
+
+    /// Build a `CategoricalBaselineExport`, borrowing the baseline labels.
+    fn categorical_baseline_to_py_dict<'py>(
+        py: Python<'py>,
+        view: CategoricalBaselineView<'_, String>,
+    ) -> PyDictResult<'py> {
+        let bins = PyDict::new(py);
+        for (label, idx) in view.idx_map.iter() {
+            bins.set_item(label, view.bins[*idx])?;
+        }
+        let export = PyDict::new(py);
+        export.set_item(intern!(py, "bins"), bins)?;
+        Ok(export)
+    }
+
+    /// Build a `CategoricalRuntimeSnapshot`, borrowing the baseline labels. Raw stream counts
+    /// are normalized by the view's `total_samples`, and the final stream bin is reported as the
+    /// share of labels not observed in the baseline.
+    fn categorical_snapshot_to_py_dict<'py>(
+        py: Python<'py>,
+        view: CategoricalRuntimeSnapshotView<'_, String>,
+    ) -> PyDictResult<'py> {
+        let total = view.total_samples;
+        let bins = PyDict::new(py);
+        for (label, idx) in view.idx_map.iter() {
+            bins.set_item(label, view.stream_bins[*idx] / total)?;
+        }
+        let unseen = view.stream_bins.last().copied().unwrap_or(0_f64) / total;
+
+        let export = PyDict::new(py);
+        export.set_item(intern!(py, "bins"), bins)?;
+        export.set_item(intern!(py, "unseen"), unseen)?;
+        export.set_item(intern!(py, "total_samples"), total)?;
         Ok(export)
     }
 
@@ -157,10 +217,9 @@ pub(crate) mod py_api {
             Ok(())
         }
 
-        /// Return the baseline as a normalized probability distribution (sums to 1.0).
-        fn export_baseline<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
-            // borrow the baseline histogram, copied once into the numpy buffer
-            PyArray1::from_slice(py, self.inner.get_baseline_hist())
+        /// Return the baseline bin edges and normalized distribution (sums to 1.0).
+        fn export_baseline<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
+            continuous_baseline_to_py_dict(py, self.inner.baseline_view())
         }
 
         /// Number of histogram bins used for this baseline.
@@ -291,19 +350,14 @@ pub(crate) mod py_api {
             self.inner.n_bins()
         }
 
-        /// Export the current stream histogram as a map of bin label to bin values.
+        /// Export the stream and baseline distributions, bin edges and stream sample count.
         fn export_snapshot<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
-            continuous_snapshot_to_py_dict(
-                py,
-                &self.inner.baseline.bin_edges,
-                self.inner.get_baseline_hist(),
-                self.inner.stream_bin_ratios()?,
-            )
+            continuous_snapshot_to_py_dict(py, self.inner.snapshot_view()?)
         }
 
-        /// Return the baseline as a normalized probability distribution (sums to 1.0).
-        fn export_baseline<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
-            PyArray1::from_slice(py, self.inner.get_baseline_hist())
+        /// Return the baseline bin edges and normalized distribution (sums to 1.0).
+        fn export_baseline<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
+            continuous_baseline_to_py_dict(py, self.inner.baseline_view())
         }
     }
 
@@ -414,19 +468,14 @@ pub(crate) mod py_api {
             self.inner.n_bins()
         }
 
-        /// Export the current stream histogram as a map of bin label to bin values.
+        /// Export the stream and baseline distributions, bin edges and stream sample count.
         fn export_snapshot<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
-            continuous_snapshot_to_py_dict(
-                py,
-                &self.inner.baseline.bin_edges,
-                self.inner.get_baseline_hist(),
-                self.inner.stream_bin_ratios()?,
-            )
+            continuous_snapshot_to_py_dict(py, self.inner.snapshot_view()?)
         }
 
-        /// Return the baseline as a normalized probability distribution (sums to 1.0).
-        fn export_baseline<'py>(&self, py: Python<'py>) -> Bound<'py, PyArray1<f64>> {
-            PyArray1::from_slice(py, self.inner.get_baseline_hist())
+        /// Return the baseline bin edges and normalized distribution (sums to 1.0).
+        fn export_baseline<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
+            continuous_baseline_to_py_dict(py, self.inner.baseline_view())
         }
     }
 
@@ -485,11 +534,7 @@ pub(crate) mod py_api {
 
         /// Return the baseline label frequencies as a normalized distribution.
         fn export_baseline<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
-            let export = PyDict::new(py);
-            for (label, freq) in self.inner.baseline.iter() {
-                export.set_item(label, freq)?;
-            }
-            Ok(export)
+            categorical_baseline_to_py_dict(py, self.inner.baseline_view())
         }
 
         #[getter]
@@ -601,22 +646,15 @@ pub(crate) mod py_api {
             self.inner.num_bins()
         }
 
-        /// Export the current stream label counts as a map of label to count.
+        /// Export the stream label distribution, including the unseen label share, and the stream
+        /// sample count.
         fn export_snapshot<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
-            let export = PyDict::new(py);
-            for (label, count) in self.inner.iter_snapshot() {
-                export.set_item(label, count)?;
-            }
-            Ok(export)
+            categorical_snapshot_to_py_dict(py, self.inner.snapshot_view()?)
         }
 
         /// Return the baseline label frequencies as a normalized distribution.
         fn export_baseline<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
-            let export = PyDict::new(py);
-            for (label, freq) in self.inner.iter_baseline() {
-                export.set_item(label, freq)?;
-            }
-            Ok(export)
+            categorical_baseline_to_py_dict(py, self.inner.baseline_view())
         }
     }
 
@@ -712,22 +750,15 @@ pub(crate) mod py_api {
             self.inner.num_bins()
         }
 
-        /// Export the current stream label counts as a map of label to count.
+        /// Export the stream label distribution, including the unseen label share, and the stream
+        /// sample count.
         fn export_snapshot<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
-            let export = PyDict::new(py);
-            for (label, count) in self.inner.iter_snapshot() {
-                export.set_item(label, count)?;
-            }
-            Ok(export)
+            categorical_snapshot_to_py_dict(py, self.inner.snapshot_view()?)
         }
 
         /// Return the baseline label frequencies as a normalized distribution.
         fn export_baseline<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
-            let export = PyDict::new(py);
-            for (label, freq) in self.inner.iter_baseline() {
-                export.set_item(label, freq)?;
-            }
-            Ok(export)
+            categorical_baseline_to_py_dict(py, self.inner.baseline_view())
         }
     }
 }

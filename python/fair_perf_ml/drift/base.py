@@ -13,6 +13,8 @@ from typing import Protocol, cast
 
 import numpy as np
 from fair_perf_ml._internal import FloatingPointDataSlice
+from fair_perf_ml.models import (CategoricalBaselineExport,
+                                 ContinuousBaselineExport)
 from numpy.typing import NDArray
 
 from .._fair_perf_ml import (PyCategoricalDataDrift, PyContinuousDataDrift,
@@ -171,7 +173,7 @@ class DataDriftDiscreteBase[T, B](ABC):
     def export_baseline(self) -> B: ...
 
 
-class ContinuousDataDrift(DataDriftDiscreteBase[float, NDArray[np.float64]]):
+class ContinuousDataDrift(DataDriftDiscreteBase[float, ContinuousBaselineExport]):
     """
     Detects distributional drift in continuous (floating-point) features between
     a fixed baseline dataset and a runtime dataset.
@@ -274,15 +276,16 @@ class ContinuousDataDrift(DataDriftDiscreteBase[float, NDArray[np.float64]]):
             typed_data, list(map(_map_drift_metric_type, drift_metrics))
         )
 
-    def export_baseline(self) -> NDArray[np.float64]:
+    def export_baseline(self) -> ContinuousBaselineExport:
         """
         Export the baseline as a normalized probability distribution.
 
         Returns:
-            A float64 numpy array, one entry per bin, where each value is the
+            A ``ContinuousBaselineExport`` holding the histogram ``bin_edges`` and
+            the ``bins`` proportions, one entry per bin, where each value is the
             fraction of baseline samples that fall into that bin. Values sum to 1.0.
         """
-        return self._inner.export_baseline()
+        return ContinuousBaselineExport(**self._inner.export_baseline())
 
     @property
     def num_bins(self) -> int:
@@ -292,7 +295,7 @@ class ContinuousDataDrift(DataDriftDiscreteBase[float, NDArray[np.float64]]):
         return self._inner.num_bins
 
 
-class CategoricalDataDrift(DataDriftDiscreteBase[str, dict[str, float]]):
+class CategoricalDataDrift(DataDriftDiscreteBase[str, CategoricalBaselineExport]):
     __slots__ = "_inner"
 
     def __init__(self, baseline_data: Sequence[StringBound]):
@@ -362,15 +365,15 @@ class CategoricalDataDrift(DataDriftDiscreteBase[str, dict[str, float]]):
             typed_data, list(map(_map_drift_metric_type, drift_metrics))
         )
 
-    def export_baseline(self) -> dict[str, float]:
+    def export_baseline(self) -> CategoricalBaselineExport:
         """
         Export the baseline as a normalized label frequency distribution.
 
         Returns:
-            A dict mapping each label (including the overflow bin) to its
-            fraction of the baseline dataset. Values sum to 1.0.
+            A ``CategoricalBaselineExport`` whose ``bins`` map each baseline label
+            to its fraction of the baseline dataset. Values sum to 1.0.
         """
-        return self._inner.export_baseline()
+        return CategoricalBaselineExport(**self._inner.export_baseline())
 
     @property
     def num_bins(self) -> int:

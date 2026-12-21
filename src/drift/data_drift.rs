@@ -5,7 +5,11 @@ use super::{
     DEFAULT_DECAY_HALF_LIFE, DEFAULT_MAX_STREAM_SIZE, DEFAULT_STREAM_FLUSH_CADENCE,
 };
 use crate::errors::DriftError;
-use ahash::{HashMap, HashMapExt};
+use crate::reporting::{
+    CategoricalBaselineExport, CategoricalBaselineView, CategoricalRuntimeSnapshot,
+    CategoricalRuntimeSnapshotView, ContinuousBaselineExport, ContinuousBaselineView,
+    ContinuousRuntimeSnapshot, ContinuousRuntimeSnapshotView,
+};
 use std::borrow::Borrow;
 use std::hash::Hash;
 use std::marker::PhantomData;
@@ -249,10 +253,19 @@ impl ContinuousDataDrift {
         self.baseline.n_bins
     }
 
-    /// Export the baseline bin proportions. Each value represents the proportion of baseline
-    /// samples that fell into the corresponding bin.
-    pub fn export_baseline(&self) -> Vec<f64> {
-        self.baseline.export_baseline()
+    /// Read only view of the baseline bin edges and bin proportions, borrowing the underlying
+    /// buffers.
+    pub fn baseline_view(&self) -> ContinuousBaselineView<'_> {
+        ContinuousBaselineView {
+            bin_edges: &self.baseline.bin_edges,
+            bins: &self.baseline.baseline_hist,
+        }
+    }
+
+    /// Export the baseline bin edges and bin proportions. Each proportion is the share of
+    /// baseline samples that fell into the corresponding bin.
+    pub fn export_baseline(&self) -> ContinuousBaselineExport {
+        self.baseline_view().to_export()
     }
 }
 
@@ -587,44 +600,43 @@ impl<M: StreamingDataDriftMark> StreamingContinuousDataDrift<M> {
         self.baseline.n_bins
     }
 
-    /// Export a point-in-time snapshot of the stream state as a map with three keys:
-    ///
-    /// - `"binEdges"`: the histogram bin edge values defining the boundaries between bins.
-    /// - `"baselineBins"`: proportional bin distribution of the baseline dataset.
-    /// - `"streamBins"`: proportional bin distribution of the currently accumulated stream data.
-    ///
-    /// All bin values are normalized to proportions in `[0, 1]`.
+    /// Read only view of the stream state against the baseline, borrowing the underlying
+    /// buffers. The view's stream bins hold raw counts.
     ///
     /// Returns [`DriftError::EmptyRuntimeData`] if no data has been accumulated.
-    pub fn export_snapshot(&self) -> Result<HashMap<String, Vec<f64>>, DriftError> {
-        let bin_ratio_snapshot = self.stream_bin_ratios()?.collect();
-        // determine snapshot shape
-        let mut table: HashMap<String, Vec<f64>> = HashMap::with_capacity(3);
-        table.insert("binEdges".into(), self.baseline.bin_edges.clone());
-        table.insert("baselineBins".into(), self.export_baseline());
-        table.insert("streamBins".into(), bin_ratio_snapshot);
-        Ok(table)
-    }
-
-    /// Lazily yield the proportional bin distribution of the currently accumulated stream data,
-    /// letting callers write the ratios directly into their own buffer.
-    ///
-    /// Returns [`DriftError::EmptyRuntimeData`] if no data has been accumulated.
-    pub(crate) fn stream_bin_ratios(
-        &self,
-    ) -> Result<impl ExactSizeIterator<Item = f64> + '_, DriftError> {
+    pub fn snapshot_view(&self) -> Result<ContinuousRuntimeSnapshotView<'_>, DriftError> {
         if self.total_stream_size == 0_f64 {
             return Err(DriftError::EmptyRuntimeData);
         }
-        let total = self.total_stream_size;
-        Ok(self.stream_bins.iter().map(move |v| *v / total))
+        Ok(ContinuousRuntimeSnapshotView {
+            bin_edges: &self.baseline.bin_edges,
+            baseline_bins: &self.baseline.baseline_hist,
+            stream_bins: &self.stream_bins,
+            total_samples: self.total_stream_size,
+        })
     }
 
-    /// Export a the baseline bin proportions. Returns an owned `Vec<f64>`, which contains the
-    /// proportional bin distribution present in the baseline set, and thus what all drift metrics
-    /// are computed with respect to.
-    pub fn export_baseline(&self) -> Vec<f64> {
-        self.baseline.export_baseline()
+    /// Export a point-in-time snapshot of the stream state: the bin edges, the baseline and
+    /// stream bin proportions, and the stream sample count.
+    ///
+    /// Returns [`DriftError::EmptyRuntimeData`] if no data has been accumulated.
+    pub fn export_snapshot(&self) -> Result<ContinuousRuntimeSnapshot, DriftError> {
+        Ok(self.snapshot_view()?.to_export())
+    }
+
+    /// Read only view of the baseline bin edges and bin proportions, borrowing the underlying
+    /// buffers.
+    pub fn baseline_view(&self) -> ContinuousBaselineView<'_> {
+        ContinuousBaselineView {
+            bin_edges: &self.baseline.bin_edges,
+            bins: &self.baseline.baseline_hist,
+        }
+    }
+
+    /// Export the baseline bin edges and bin proportions, the distribution all drift metrics are
+    /// computed with respect to.
+    pub fn export_baseline(&self) -> ContinuousBaselineExport {
+        self.baseline_view().to_export()
     }
 
     // zero out all bins
@@ -801,10 +813,19 @@ impl<T: Hash + Ord + Clone> CategoricalDataDrift<T> {
         Ok(())
     }
 
-    /// Export the baseline label proportions as a map from label to proportion. Each value
-    /// represents the fraction of baseline samples with that label.
-    pub fn export_baseline(&self) -> HashMap<T, f64> {
-        self.baseline.export_baseline()
+    /// Read only view of the baseline label proportions, borrowing the underlying label index
+    /// and bins.
+    pub fn baseline_view(&self) -> CategoricalBaselineView<'_, T> {
+        CategoricalBaselineView {
+            idx_map: &self.baseline.idx_map,
+            bins: &self.baseline.baseline_bins,
+        }
+    }
+
+    /// Export the baseline label proportions. Each value is the fraction of baseline samples
+    /// with that label.
+    pub fn export_baseline(&self) -> CategoricalBaselineExport<T> {
+        self.baseline_view().to_export()
     }
 
     /// Returns the total number of histogram bins, including the reserved "other" bin.
@@ -1164,36 +1185,44 @@ impl<T: Hash + Ord + Clone, M: StreamingDataDriftMark> StreamingCategoricalDataD
         self.mode.last_flush()
     }
 
-    /// Export a point-in-time snapshot of the stream as a map from label to raw (un-normalized)
-    /// bin count. The "other" bin for unseen labels is not included in the returned map.
+    /// Read only view of the stream state, borrowing the underlying label index and stream bins.
+    /// The view's stream bins hold raw counts, the final bin being labels not observed in the
+    /// baseline.
     ///
-    /// To compute proportional distributions, divide each value by [`total_samples`].
+    /// Returns [`DriftError::EmptyRuntimeData`] if no data has been accumulated.
+    pub fn snapshot_view(&self) -> Result<CategoricalRuntimeSnapshotView<'_, T>, DriftError> {
+        if self.total_stream_size == 0_f64 {
+            return Err(DriftError::EmptyRuntimeData);
+        }
+        Ok(CategoricalRuntimeSnapshotView {
+            idx_map: &self.baseline.idx_map,
+            stream_bins: &self.stream_bins,
+            total_samples: self.total_stream_size,
+        })
+    }
+
+    /// Export a point-in-time snapshot of the stream: the proportion of stream samples per
+    /// baseline label, the proportion with labels not observed in the baseline, and the stream
+    /// sample count.
     ///
-    /// [`total_samples`]: StreamingCategoricalDataDrift::total_samples
-    pub fn export_snapshot(&self) -> HashMap<T, f64> {
-        self.iter_snapshot()
-            .map(|(feat_name, count)| (feat_name.clone(), count))
-            .collect()
+    /// Returns [`DriftError::EmptyRuntimeData`] if no data has been accumulated.
+    pub fn export_snapshot(&self) -> Result<CategoricalRuntimeSnapshot<T>, DriftError> {
+        Ok(self.snapshot_view()?.to_export())
     }
 
-    /// Export the baseline label proportions as a map from label to proportion. Each value
-    /// represents the fraction of baseline samples with that label.
-    pub fn export_baseline(&self) -> HashMap<T, f64> {
-        self.baseline.export_baseline()
+    /// Read only view of the baseline label proportions, borrowing the underlying label index
+    /// and bins.
+    pub fn baseline_view(&self) -> CategoricalBaselineView<'_, T> {
+        CategoricalBaselineView {
+            idx_map: &self.baseline.idx_map,
+            bins: &self.baseline.baseline_bins,
+        }
     }
 
-    /// Iterate the stream as (label, raw bin count) pairs, borrowing the labels. The "other"
-    /// bin is not included.
-    pub(crate) fn iter_snapshot(&self) -> impl Iterator<Item = (&T, f64)> + '_ {
-        self.baseline
-            .idx_map
-            .iter()
-            .map(|(feat_name, i)| (feat_name, self.stream_bins[*i]))
-    }
-
-    /// Iterate the baseline as (label, proportion) pairs, borrowing the labels.
-    pub(crate) fn iter_baseline(&self) -> impl Iterator<Item = (&T, f64)> + '_ {
-        self.baseline.iter()
+    /// Export the baseline label proportions. Each value is the fraction of baseline samples
+    /// with that label.
+    pub fn export_baseline(&self) -> CategoricalBaselineExport<T> {
+        self.baseline_view().to_export()
     }
 
     fn init_stream_bins(&mut self) {
@@ -1384,8 +1413,10 @@ mod continuous_tests {
     fn continuous_batch_export_baseline_sums_to_one() {
         let baseline: Vec<f64> = (0..100).map(|i| i as f64).collect();
         let det = ContinuousDataDrift::new_from_baseline(None, &baseline).unwrap();
-        let sum: f64 = det.export_baseline().iter().sum();
+        let exported = det.export_baseline();
+        let sum: f64 = exported.bins.iter().sum();
         assert!((sum - 1.0).abs() < 1e-9);
+        assert_eq!(exported, det.baseline_view().to_export());
     }
 
     // --- streaming flush-mode extras ---
@@ -1422,15 +1453,21 @@ mod continuous_tests {
     }
 
     #[test]
-    fn continuous_streaming_export_snapshot_has_expected_keys() {
+    fn continuous_streaming_export_snapshot_normalizes_stream_bins() {
         let baseline: Vec<f64> = (0..50).map(|i| i as f64).collect();
         let mut s = StreamingContinuousDataDrift::new_flush(&baseline, None, None, None).unwrap();
         s.update_stream_batch(&[10.0, 20.0, 30.0]).unwrap();
 
         let snap = s.export_snapshot().unwrap();
-        assert!(snap.contains_key("binEdges"));
-        assert!(snap.contains_key("baselineBins"));
-        assert!(snap.contains_key("streamBins"));
+        assert_eq!(snap.total_samples, 3.0);
+        assert_eq!(snap.stream_bins.len(), snap.baseline_bins.len());
+        let stream_sum: f64 = snap.stream_bins.iter().sum();
+        assert!((stream_sum - 1.0).abs() < 1e-9);
+
+        // the view holds raw counts, which the owned snapshot normalizes
+        let view = s.snapshot_view().unwrap();
+        let view_sum: f64 = view.stream_bins.iter().sum();
+        assert_eq!(view_sum, 3.0);
     }
 
     // --- decay mode ---
@@ -1663,11 +1700,30 @@ mod categorical_tests {
         let det = CategoricalDataDrift::new(&baseline).unwrap();
         let exported = det.export_baseline();
 
-        assert!(exported.contains_key("a"));
-        assert!(exported.contains_key("b"));
-        assert!(exported.contains_key("c"));
-        let sum: f64 = exported.values().sum();
+        assert!(exported.bins.contains_key("a"));
+        assert!(exported.bins.contains_key("b"));
+        assert!(exported.bins.contains_key("c"));
+        let sum: f64 = exported.bins.values().sum();
         assert!((sum - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn categorical_streaming_export_snapshot_reports_unseen() {
+        let mut s = StreamingCategoricalDataDrift::new_flush(&["a", "b"], None, None).unwrap();
+        s.update_stream_batch(&["a", "b", "x", "y"]).unwrap();
+
+        let snap = s.export_snapshot().unwrap();
+        assert_eq!(snap.total_samples, 4.0);
+        assert!((snap.unseen - 0.5).abs() < 1e-9);
+        assert!(!snap.bins.contains_key("x"));
+        let total: f64 = snap.bins.values().sum::<f64>() + snap.unseen;
+        assert!((total - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn categorical_streaming_export_snapshot_empty_returns_err() {
+        let s = StreamingCategoricalDataDrift::new_flush(&["a", "b"], None, None).unwrap();
+        assert!(s.export_snapshot().is_err());
     }
 
     // --- streaming flush-mode extras ---

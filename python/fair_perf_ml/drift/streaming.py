@@ -3,9 +3,11 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 
-import numpy as np
 from fair_perf_ml._internal import FloatingPointDataSlice
-from numpy.typing import NDArray
+from fair_perf_ml.models import (CategoricalBaselineExport,
+                                 CategoricalRuntimeSnapshot,
+                                 ContinuousBaselineExport,
+                                 ContinuousRuntimeSnapshot)
 
 from .._fair_perf_ml import (PyStreamingCategoricalDataDriftDecay,
                              PyStreamingCategoricalDataDriftFlush,
@@ -59,7 +61,7 @@ class DataDriftStreamingBase[T, R, B](ABC):
 
 
 class StreamingContinuousDataDriftFlush(
-    DataDriftStreamingBase[float, dict[str, NDArray[np.float64]], NDArray[np.float64]]
+    DataDriftStreamingBase[float, ContinuousRuntimeSnapshot, ContinuousBaselineExport]
 ):
     __slots__ = "_inner"
 
@@ -106,11 +108,11 @@ class StreamingContinuousDataDriftFlush(
     def num_bins(self) -> int:
         return self._inner.n_bins
 
-    def export_snapshot(self) -> dict[str, NDArray[np.float64]]:
-        return self._inner.export_snapshot()
+    def export_snapshot(self) -> ContinuousRuntimeSnapshot:
+        return ContinuousRuntimeSnapshot(**self._inner.export_snapshot())
 
-    def export_baseline(self) -> NDArray[np.float64]:
-        return self._inner.export_baseline()
+    def export_baseline(self) -> ContinuousBaselineExport:
+        return ContinuousBaselineExport(**self._inner.export_baseline())
 
     def flush(self):
         self._inner.flush()
@@ -120,7 +122,7 @@ class StreamingContinuousDataDriftFlush(
 
 
 class StreamingContinuousDataDriftDecay(
-    DataDriftStreamingBase[float, dict[str, NDArray[np.float64]], NDArray[np.float64]]
+    DataDriftStreamingBase[float, ContinuousRuntimeSnapshot, ContinuousBaselineExport]
 ):
     __slots__ = "_inner"
 
@@ -166,15 +168,17 @@ class StreamingContinuousDataDriftDecay(
     def num_bins(self) -> int:
         return self._inner.n_bins
 
-    def export_snapshot(self) -> dict[str, NDArray[np.float64]]:
-        return self._inner.export_snapshot()
+    def export_snapshot(self) -> ContinuousRuntimeSnapshot:
+        return ContinuousRuntimeSnapshot(**self._inner.export_snapshot())
 
-    def export_baseline(self) -> NDArray[np.float64]:
-        return self._inner.export_baseline()
+    def export_baseline(self) -> ContinuousBaselineExport:
+        return ContinuousBaselineExport(**self._inner.export_baseline())
 
 
 class StreamingCategoricalDataDriftFlush(
-    DataDriftStreamingBase[StringBound, dict[str, float], dict[str, float]]
+    DataDriftStreamingBase[
+        StringBound, CategoricalRuntimeSnapshot, CategoricalBaselineExport
+    ]
 ):
     __slots__ = "_inner"
 
@@ -218,11 +222,11 @@ class StreamingCategoricalDataDriftFlush(
     def num_bins(self) -> int:
         return self._inner.n_bins
 
-    def export_snapshot(self) -> dict[str, float]:
-        return self._inner.export_snapshot()
+    def export_snapshot(self) -> CategoricalRuntimeSnapshot:
+        return CategoricalRuntimeSnapshot(**self._inner.export_snapshot())
 
-    def export_baseline(self) -> dict[str, float]:
-        return self._inner.export_baseline()
+    def export_baseline(self) -> CategoricalBaselineExport:
+        return CategoricalBaselineExport(**self._inner.export_baseline())
 
     def flush(self):
         self._inner.flush()
@@ -232,7 +236,9 @@ class StreamingCategoricalDataDriftFlush(
 
 
 class StreamingCategoricalDataDriftDecay(
-    DataDriftStreamingBase[StringBound, dict[str, float], dict[str, float]]
+    DataDriftStreamingBase[
+        StringBound, CategoricalRuntimeSnapshot, CategoricalBaselineExport
+    ]
 ):
     __slots__ = "_inner"
 
@@ -269,8 +275,8 @@ class StreamingCategoricalDataDriftDecay(
     def num_bins(self) -> int:
         return self._inner.n_bins
 
-    def export_snapshot(self) -> dict[str, float]:
-        return self._inner.export_snapshot()
+    def export_snapshot(self) -> CategoricalRuntimeSnapshot:
+        return CategoricalRuntimeSnapshot(**self._inner.export_snapshot())
 
-    def export_baseline(self) -> dict:
-        return self._inner.export_baseline()
+    def export_baseline(self) -> CategoricalBaselineExport:
+        return CategoricalBaselineExport(**self._inner.export_baseline())
