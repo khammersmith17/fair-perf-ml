@@ -4,6 +4,12 @@ from typing import cast
 
 from numpy.typing import NDArray
 
+from fair_perf_ml._fair_perf_ml import (
+    py_data_bias_analyzer,
+    py_data_bias_analyzer_explicit_seg,
+    py_data_bias_partial_check,
+    py_data_bias_runtime_check,
+)
 from fair_perf_ml._internal import check_and_convert_type
 from fair_perf_ml.bias.segmentation import (
     BiasDataPayload,
@@ -11,13 +17,6 @@ from fair_perf_ml.bias.segmentation import (
     _construct_explicit_bias_args,
 )
 from fair_perf_ml.models import AnalysisReport, DataBiasDriftMetric, DriftReport
-
-from .._fair_perf_ml import (
-    py_data_bias_analyzer,
-    py_data_bias_analyzer_explicit_seg,
-    py_data_bias_partial_check,
-    py_data_bias_runtime_check,
-)
 
 
 def data_bias_perform_analysis_explicit_segmentation[

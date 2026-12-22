@@ -17,6 +17,11 @@ from typing import Protocol, Self
 import numpy as np
 from numpy.typing import NDArray
 
+from fair_perf_ml._fair_perf_ml import (
+    PyBinaryClassificationStreaming,
+    PyLinearRegressionStreaming,
+    PyLogisticRegressionStreaming,
+)
 from fair_perf_ml._internal import FloatingPointDataSlice, cast_floating_point_slice
 from fair_perf_ml.models import (
     ClassificationDriftMetric,
@@ -25,12 +30,6 @@ from fair_perf_ml.models import (
     LinearRegressionDriftMetric,
     ModelPerformanceDriftMetric,
     PerformanceSnapshot,
-)
-
-from .._fair_perf_ml import (
-    PyBinaryClassificationStreaming,
-    PyLinearRegressionStreaming,
-    PyLogisticRegressionStreaming,
 )
 
 

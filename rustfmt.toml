@@ -1,0 +1,5 @@
+# Unstable options: applied by `cargo +nightly fmt`, ignored (with a warning) by stable rustfmt.
+# Merge imports into one nested tree per crate, e.g. `use std::{collections::HashMap, hash::Hash};`
+imports_granularity = "Crate"
+# Order import groups: std/core/alloc, then external crates, then crate/super/self.
+group_imports = "StdExternalCrate"

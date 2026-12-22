@@ -3,18 +3,7 @@ from typing import NamedTuple, cast
 from numpy.typing import NDArray
 from pydantic import ValidationError
 
-from fair_perf_ml._internal import FloatingPointDataSlice, check_and_convert_type
-from fair_perf_ml.models import (
-    BinaryClassificationReport,
-    DriftReport,
-    LinearRegressionReport,
-    LogisticRegressionReport,
-    MachineLearningMetric,
-    ModelPerformanceReport,
-    ModelType,
-)
-
-from .._fair_perf_ml import (
+from fair_perf_ml._fair_perf_ml import (
     py_model_perf_class_rt_full,
     py_model_perf_class_rt_partial,
     py_model_perf_classification,
@@ -24,6 +13,16 @@ from .._fair_perf_ml import (
     py_model_perf_log_reg_rt_full,
     py_model_perf_log_reg_rt_partial,
     py_model_perf_logistic_regression,
+)
+from fair_perf_ml._internal import FloatingPointDataSlice, check_and_convert_type
+from fair_perf_ml.models import (
+    BinaryClassificationReport,
+    DriftReport,
+    LinearRegressionReport,
+    LogisticRegressionReport,
+    MachineLearningMetric,
+    ModelPerformanceReport,
+    ModelType,
 )
 
 

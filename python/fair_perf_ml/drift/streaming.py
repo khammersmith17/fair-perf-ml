@@ -3,6 +3,12 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 
+from fair_perf_ml._fair_perf_ml import (
+    PyStreamingCategoricalDataDriftDecay,
+    PyStreamingCategoricalDataDriftFlush,
+    PyStreamingContinuousDataDriftDecay,
+    PyStreamingContinuousDataDriftFlush,
+)
 from fair_perf_ml._internal import FloatingPointDataSlice
 from fair_perf_ml.models import (
     CategoricalBaselineExport,
@@ -11,12 +17,6 @@ from fair_perf_ml.models import (
     ContinuousRuntimeSnapshot,
 )
 
-from .._fair_perf_ml import (
-    PyStreamingCategoricalDataDriftDecay,
-    PyStreamingCategoricalDataDriftFlush,
-    PyStreamingContinuousDataDriftDecay,
-    PyStreamingContinuousDataDriftFlush,
-)
 from .base import (
     DataDriftMetric,
     QuantileConfig,

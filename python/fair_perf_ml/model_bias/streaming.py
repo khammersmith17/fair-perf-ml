@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from fair_perf_ml._fair_perf_ml import PyModelBiasStreaming
 from fair_perf_ml.bias.segmentation import (
     BiasSegmentationProtocol,
     SegmentationValueBounds,
@@ -12,8 +13,6 @@ from fair_perf_ml.models import (
     ModelBiasDriftMetric,
     PerformanceSnapshot,
 )
-
-from .._fair_perf_ml import PyModelBiasStreaming
 
 
 class ModelBiasStreaming[

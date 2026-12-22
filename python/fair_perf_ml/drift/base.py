@@ -14,15 +14,14 @@ from typing import Protocol, cast
 import numpy as np
 from numpy.typing import NDArray
 
-from fair_perf_ml._internal import FloatingPointDataSlice
-from fair_perf_ml.models import CategoricalBaselineExport, ContinuousBaselineExport
-
-from .._fair_perf_ml import (
+from fair_perf_ml._fair_perf_ml import (
     PyCategoricalDataDrift,
     PyContinuousDataDrift,
     py_compute_drift_categorical_distribution,
     py_compute_drift_continuous_distribution,
 )
+from fair_perf_ml._internal import FloatingPointDataSlice
+from fair_perf_ml.models import CategoricalBaselineExport, ContinuousBaselineExport
 
 
 class QuantileType(str, Enum):
