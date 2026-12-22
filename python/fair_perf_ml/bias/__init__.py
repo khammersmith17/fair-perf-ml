@@ -1,4 +1,4 @@
-from .segmentation import (
+from fair_perf_ml.bias.segmentation import (
     BiasDataPayload,
     BiasPayloadTypeException,
     BiasSegmentationThresholdType,

@@ -10,14 +10,7 @@ from fair_perf_ml._fair_perf_ml import (
     PyStreamingContinuousDataDriftFlush,
 )
 from fair_perf_ml._internal import FloatingPointDataSlice
-from fair_perf_ml.models import (
-    CategoricalBaselineExport,
-    CategoricalRuntimeSnapshot,
-    ContinuousBaselineExport,
-    ContinuousRuntimeSnapshot,
-)
-
-from .base import (
+from fair_perf_ml.drift.base import (
     DataDriftMetric,
     QuantileConfig,
     QuantileType,
@@ -25,6 +18,12 @@ from .base import (
     _cast_to_numpy_float_arr,
     _cast_to_string_iterable,
     _map_drift_metric_type,
+)
+from fair_perf_ml.models import (
+    CategoricalBaselineExport,
+    CategoricalRuntimeSnapshot,
+    ContinuousBaselineExport,
+    ContinuousRuntimeSnapshot,
 )
 
 

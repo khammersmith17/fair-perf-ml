@@ -61,3 +61,10 @@ pythonpath = ["python"]
 
 [tool.mypy]
 python_version = "3.12"
+
+[tool.ruff.lint]
+# Keep the default rule set and additionally ban relative imports.
+extend-select = ["TID252"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"

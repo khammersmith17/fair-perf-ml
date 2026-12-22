@@ -1,4 +1,4 @@
-from .base import (
+from fair_perf_ml.drift.base import (
     CategoricalDataDrift,
     ContinuousDataDrift,
     DataDriftType,
