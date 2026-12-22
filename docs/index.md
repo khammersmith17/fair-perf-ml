@@ -34,7 +34,10 @@ Requires Python ≥ 3.11.
 
 ```python
 import numpy as np
-from fair_perf_ml.data_bias import data_bias_perform_analysis, data_bias_runtime_comparison
+from fair_perf_ml.data_bias import (
+    data_bias_perform_analysis,
+    data_bias_runtime_comparison,
+)
 from fair_perf_ml.drift import ContinuousDataDrift, DataDriftType
 
 # --- Data bias ---

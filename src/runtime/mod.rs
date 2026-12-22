@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use crate::{
     data_bias::PreTraining,
     data_handler::{ApplyThreshold, ConfusionMatrix},
@@ -18,7 +20,6 @@ use crate::{
         LogisticRegressionRuntimeReport, ModelBiasAnalysisReport, ModelBiasRuntimeReport,
     },
 };
-use std::collections::HashMap;
 
 pub(crate) const EQUALITY_ERROR_ALLOWANCE: f32 = 1e-5;
 
@@ -1752,12 +1753,13 @@ mod runtime_container_tests {
 
 #[cfg(test)]
 mod runtime_coverage_tests {
+    use std::collections::HashMap;
+
     use super::*;
     use crate::metrics::{
         ClassificationEvaluationMetric as C, DataBiasMetric as D,
         LinearRegressionEvaluationMetric as L, ModelBiasMetric as M, FULL_MODEL_BIAS_METRICS,
     };
-    use std::collections::HashMap;
 
     // --- helpers ---
 
@@ -2194,8 +2196,10 @@ mod runtime_coverage_tests {
 #[cfg(test)]
 mod test_runtime_containers {
     use super::*;
-    use crate::data_handler::{BiasSegmentationCriteria, BiasSegmentationType, ConfusionMatrix};
-    use crate::model_bias::{PostTraining, PostTrainingDistribution};
+    use crate::{
+        data_handler::{BiasSegmentationCriteria, BiasSegmentationType, ConfusionMatrix},
+        model_bias::{PostTraining, PostTrainingDistribution},
+    };
 
     #[test]
     fn model_bias_runtime_from_parts() {

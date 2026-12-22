@@ -1,6 +1,8 @@
-use crate::drift::baseline::IdxMap;
-use serde::Serialize;
 use std::{collections::HashMap, hash::Hash};
+
+use serde::Serialize;
+
+use crate::drift::baseline::IdxMap;
 
 /// Export of a continuous baseline distribution. The bin edges are included so the histogram
 /// can be interpreted on its own.

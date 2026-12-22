@@ -1,17 +1,25 @@
 import numpy as np
 import pytest
-from fair_perf_ml.drift import (CategoricalDataDrift, ContinuousDataDrift,
-                                DataDriftType, QuantileType,
-                                compute_drift_categorical_distribution,
-                                compute_drift_continuous_distribution)
-from fair_perf_ml.drift.streaming import (StreamingCategoricalDataDriftDecay,
-                                          StreamingCategoricalDataDriftFlush,
-                                          StreamingContinuousDataDriftDecay,
-                                          StreamingContinuousDataDriftFlush)
-from fair_perf_ml.models import (CategoricalBaselineExport,
-                                 CategoricalRuntimeSnapshot,
-                                 ContinuousBaselineExport,
-                                 ContinuousRuntimeSnapshot)
+from fair_perf_ml.drift import (
+    CategoricalDataDrift,
+    ContinuousDataDrift,
+    DataDriftType,
+    QuantileType,
+    compute_drift_categorical_distribution,
+    compute_drift_continuous_distribution,
+)
+from fair_perf_ml.drift.streaming import (
+    StreamingCategoricalDataDriftDecay,
+    StreamingCategoricalDataDriftFlush,
+    StreamingContinuousDataDriftDecay,
+    StreamingContinuousDataDriftFlush,
+)
+from fair_perf_ml.models import (
+    CategoricalBaselineExport,
+    CategoricalRuntimeSnapshot,
+    ContinuousBaselineExport,
+    ContinuousRuntimeSnapshot,
+)
 
 # ---------------------------------------------------------------------------
 # Reference data — mirrored from Rust core tests in drift/mod.rs
@@ -27,7 +35,7 @@ CAT_SHIFTED = ["c", "c", "c", "c", "c", "c"]  # all mass on single label
 # Large datasets for decay mode — apply_decay() calls floor() on bin counts, which
 # zeroes any bin with count < 1.  Small baselines (≤5 items) have bins with count=1,
 # so the first compute_drift call zeros them and produces spuriously large PSI.
-CONT_DECAY_BASELINE = [float(i) for i in range(1, 101)]   # 100 items, ~12/bin
+CONT_DECAY_BASELINE = [float(i) for i in range(1, 101)]  # 100 items, ~12/bin
 CONT_DECAY_SAME = [float(i) for i in range(1, 101)]
 CONT_DECAY_SHIFTED = [float(i + 200) for i in range(1, 101)]  # outside baseline range
 CAT_DECAY_BASELINE = ["a"] * 50 + ["b"] * 50 + ["c"] * 50  # 150 items, 50/category

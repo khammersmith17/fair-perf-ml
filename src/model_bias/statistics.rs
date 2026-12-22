@@ -1,7 +1,5 @@
 use super::{ConfusionMatrix, PostTraining};
-use crate::data_handler::BiasSegmentationCriteria;
-use crate::errors::BiasError;
-use crate::zip_iters;
+use crate::{data_handler::BiasSegmentationCriteria, errors::BiasError, zip_iters};
 
 struct AdHocSegmentation {
     facet_a_pred: Vec<i16>,
@@ -446,8 +444,10 @@ where
 
 pub(crate) mod inner {
     use super::PostTraining;
-    use crate::errors::{ModelPerfResult, ModelPerformanceError};
-    use crate::zip_iters;
+    use crate::{
+        errors::{ModelPerfResult, ModelPerformanceError},
+        zip_iters,
+    };
 
     pub(crate) fn diff_in_pos_proportion_in_pred_labels(
         data: &PostTraining,

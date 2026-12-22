@@ -1,7 +1,5 @@
 use super::{PreTraining, PreTrainingDistribution};
-use crate::data_handler::BiasSegmentationCriteria;
-use crate::errors::BiasError;
-use crate::zip_iters;
+use crate::{data_handler::BiasSegmentationCriteria, errors::BiasError, zip_iters};
 
 /// All methods in this mod take in feature and ground truth data, in addition to an assoicated
 /// 'BiasSegmentationCriteria' for each, in order to segment data into positive and negative
@@ -241,8 +239,7 @@ pub(crate) mod inner {
 #[cfg(test)]
 mod test_data_bias_statistics {
     use super::*;
-    use crate::data_handler::BiasSegmentationCriteria;
-    use crate::data_handler::BiasSegmentationType;
+    use crate::data_handler::{BiasSegmentationCriteria, BiasSegmentationType};
 
     #[test]
     fn test_ad_hoc_segmentation() {

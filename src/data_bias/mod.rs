@@ -4,13 +4,16 @@ pub(crate) mod python_impl;
 pub mod statistics;
 pub mod streaming;
 
-use crate::data_handler::{BiasDataPayload, BiasSegmentationCriteria};
-use crate::errors::{BiasError, DataBiasRuntimeError, ModelPerfResult, ModelPerformanceError};
-use crate::metrics::{DataBiasMetric, DataBiasMetricVec, FULL_DATA_BIAS_METRICS};
-use crate::reporting::{DataBiasAnalysisReport, DriftReport, DEFAULT_DRIFT_THRESHOLD};
-use crate::runtime::DataBiasRuntime;
-use crate::zip_iters;
 use statistics::AdHocSegmentation;
+
+use crate::{
+    data_handler::{BiasDataPayload, BiasSegmentationCriteria},
+    errors::{BiasError, DataBiasRuntimeError, ModelPerfResult, ModelPerformanceError},
+    metrics::{DataBiasMetric, DataBiasMetricVec, FULL_DATA_BIAS_METRICS},
+    reporting::{DataBiasAnalysisReport, DriftReport, DEFAULT_DRIFT_THRESHOLD},
+    runtime::DataBiasRuntime,
+    zip_iters,
+};
 
 /// Function to perform analysis on a dataset pretrainingm, or without regards to a model
 /// prediction. This is to be used to indicate a bias between groups in real world outcomes in
@@ -247,10 +250,13 @@ impl PreTraining {
 
 #[cfg(test)]
 mod data_bias_containers {
-    use super::*;
-    use crate::data_handler::{BiasSegmentationCriteria, BiasSegmentationType};
-    use crate::metrics::DataBiasMetric as M;
     use std::collections::HashMap;
+
+    use super::*;
+    use crate::{
+        data_handler::{BiasSegmentationCriteria, BiasSegmentationType},
+        metrics::DataBiasMetric as M,
+    };
 
     #[test]
     fn data_bias_from_slice() {

@@ -1,22 +1,25 @@
 use super::PreTraining;
-use crate::data_handler::BiasSegmentationCriteria;
-use crate::errors::{ModelPerfResult, ModelPerformanceError};
-use crate::metrics::DataBiasMetric;
-use crate::reporting::{DataBiasAnalysisReport, DataBiasDriftSnapshot, DriftReport};
-use crate::runtime::DataBiasRuntime;
+use crate::{
+    data_handler::BiasSegmentationCriteria,
+    errors::{ModelPerfResult, ModelPerformanceError},
+    metrics::DataBiasMetric,
+    reporting::{DataBiasAnalysisReport, DataBiasDriftSnapshot, DriftReport},
+    runtime::DataBiasRuntime,
+};
 
 #[cfg(feature = "python")]
 pub(crate) mod py_api {
+    use pyo3::{prelude::*, pybacked::PyBackedStr, types::IntoPyDict};
+
     use super::StreamingDataBias;
-    use crate::data_handler::{
-        py_types_handler::{report_to_py_dict, PyDictResult, PyI8NpArray1},
-        BiasSegmentationCriteria, BiasSegmentationType,
+    use crate::{
+        data_handler::{
+            py_types_handler::{report_to_py_dict, PyDictResult, PyI8NpArray1},
+            BiasSegmentationCriteria, BiasSegmentationType,
+        },
+        metrics::DataBiasMetricVec,
+        numpy_slice1d,
     };
-    use crate::metrics::DataBiasMetricVec;
-    use crate::numpy_slice1d;
-    use pyo3::prelude::*;
-    use pyo3::pybacked::PyBackedStr;
-    use pyo3::types::IntoPyDict;
 
     // for the bias streaming, the python api here will accept already labeled data to limit the
     // type complexity here. So the labeling will happen in the python api
@@ -281,11 +284,14 @@ where
 
 #[cfg(test)]
 mod data_bias_streaming_tests {
-    use super::*;
-    use crate::data_bias::statistics as stats;
-    use crate::data_handler::{BiasSegmentationCriteria, BiasSegmentationType};
-    use crate::metrics::DataBiasMetric as M;
     use std::collections::HashMap;
+
+    use super::*;
+    use crate::{
+        data_bias::statistics as stats,
+        data_handler::{BiasSegmentationCriteria, BiasSegmentationType},
+        metrics::DataBiasMetric as M,
+    };
 
     fn test_data() -> (Vec<i32>, Vec<i32>) {
         (

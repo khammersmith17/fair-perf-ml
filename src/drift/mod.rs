@@ -10,12 +10,13 @@ pub mod distribution;
 pub mod drift_metrics;
 #[cfg(feature = "python")]
 pub(crate) mod python_impl;
-use crate::errors::DriftError;
+use std::{borrow::Borrow, hash::Hash};
+
 use data_drift::{CategoricalDataDrift, ContinuousDataDrift};
 use distribution::QuantileType;
 use drift_metrics::DataDriftType;
-use std::borrow::Borrow;
-use std::hash::Hash;
+
+use crate::errors::DriftError;
 
 const DEFAULT_STREAM_FLUSH_CADENCE: u64 = 3600 * 24;
 const DEFAULT_MAX_STREAM_SIZE: u64 = 1_000_000_u64;

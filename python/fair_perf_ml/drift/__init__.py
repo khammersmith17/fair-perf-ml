@@ -1,17 +1,17 @@
 from .base import (
-    QuantileType,
-    DataDriftType,
     CategoricalDataDrift,
     ContinuousDataDrift,
+    DataDriftType,
+    QuantileType,
     compute_drift_categorical_distribution,
     compute_drift_continuous_distribution,
 )
 
 __all__ = [
-    "QuantileType",
-    "DataDriftType",
     "CategoricalDataDrift",
     "ContinuousDataDrift",
+    "DataDriftType",
+    "QuantileType",
     "compute_drift_categorical_distribution",
     "compute_drift_continuous_distribution",
 ]

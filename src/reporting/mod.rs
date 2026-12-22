@@ -1,17 +1,18 @@
 mod export;
 mod snapshot;
+use std::collections::HashMap;
+
 pub use export::{
     CategoricalBaselineExport, CategoricalBaselineView, ContinuousBaselineExport,
     ContinuousBaselineView,
 };
+use serde::{Deserialize, Serialize};
 pub use snapshot::{
     CategoricalRuntimeSnapshot, CategoricalRuntimeSnapshotView, ContinuousRuntimeSnapshot,
     ContinuousRuntimeSnapshotView,
 };
 
 use crate::metrics;
-use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
 
 /// Type aliases to document in code where `HashMap<T, f32>' where T is a metric differs from drift
 /// computation and actual computation of the associated statistic for the dataset
@@ -87,14 +88,15 @@ where
 
 #[cfg(feature = "python")]
 pub(crate) mod py_report_utils {
-    use super::{DriftReport, MetricDrift};
-    use crate::metrics::py_ml_metric::PyMachineLearningMetric;
     use pyo3::{
         intern,
         types::{IntoPyDict, PyDict, PyDictMethods, PyList, PyListMethods},
         Bound, PyResult, Python,
     };
     use serde::Serialize;
+
+    use super::{DriftReport, MetricDrift};
+    use crate::metrics::py_ml_metric::PyMachineLearningMetric;
 
     /// Utility to coerce a report into a Python dictionary.
     impl<T> IntoPyDict<'_> for DriftReport<T>

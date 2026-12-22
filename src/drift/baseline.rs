@@ -1,9 +1,11 @@
+use std::{
+    borrow::{Borrow, Cow},
+    collections::{BTreeMap, HashMap},
+    hash::Hash,
+};
+
 use super::distribution::QuantileType;
 use crate::errors::DriftError;
-use std::borrow::Borrow;
-use std::borrow::Cow;
-use std::collections::{BTreeMap, HashMap};
-use std::hash::Hash;
 
 // Take the baseline bin counts and compute the proportional bin sizes based on total population
 // size.
@@ -172,9 +174,9 @@ impl BaselineContinuousBins {
 }
 
 /*
-* Trait bounds here enforce that the categorical values must be hashable to be stored as keys in
-* the lookup app, comparable, and
-* */
+ * Trait bounds here enforce that the categorical values must be hashable to be stored as keys in
+ * the lookup app, comparable, and
+ * */
 
 /// Label to bin index map for categorical data. Uses foldhash, as the std SipHash is slow for the
 /// short string keys that are typical for categorical labels.
@@ -196,10 +198,10 @@ pub(crate) struct BaselineCategoricalBins<T: Hash + Ord + Clone> {
 }
 
 /*
-* Each value present in the baseline dataset is mapped to a bin in the histogram Vec.
-* The furthest right, ie len(set(baseline data)) index in the histogram Vec is reserved for
-* observed values that were not part of the baseline set
-* */
+ * Each value present in the baseline dataset is mapped to a bin in the histogram Vec.
+ * The furthest right, ie len(set(baseline data)) index in the histogram Vec is reserved for
+ * observed values that were not part of the baseline set
+ * */
 
 impl<T: Hash + Ord + Clone> BaselineCategoricalBins<T> {
     // bins and index map, allocated bins, fill histogram with counts.

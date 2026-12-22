@@ -1,14 +1,26 @@
 from enum import Enum
-from typing import TypeAlias, TypedDict
+from typing import NotRequired, TypedDict
 
 import numpy as np
 from numpy.typing import NDArray
 from pydantic import BaseModel, ConfigDict
 
 
+class MetricDrift(TypedDict):
+    """A single metric that drifted beyond the threshold, and by how much."""
+
+    metric: str
+    drift: float
+
+
 class DriftReport(TypedDict):
+    """
+    Result of a runtime check. `failed_report` is only present when the check
+    did not pass, listing each metric that drifted beyond the threshold.
+    """
+
     passed: bool
-    failed_report: dict[str, float]
+    failed_report: NotRequired[list[MetricDrift]]
 
 
 type PerformanceSnapshot = dict[str, float]
@@ -70,7 +82,7 @@ class LinearRegressionEvaluationMetric(str, Enum):
     MeanAbsolutePercentageError = "MeanAbsolutePercentageError"
 
 
-ModelPerformanceMetric: TypeAlias = (
+type ModelPerformanceMetric = (
     LinearRegressionEvaluationMetric | ClassificationEvaluationMetric
 )
 
@@ -200,6 +212,6 @@ type ModelPerformanceDriftMetric = ModelPerformanceMetric | str
 type AnalysisReport = dict[str, float]
 
 
-MachineLearningMetric: TypeAlias = (
+type MachineLearningMetric = (
     ModelBiasMetric | DataBiasMetric | ModelPerformanceDriftMetric
 )

@@ -1,19 +1,24 @@
 use crate::errors::{BiasError, ModelPerfResult, ModelPerformanceError};
 #[cfg(feature = "python")]
 pub(crate) mod py_types_handler {
-    use super::{BiasSegmentationCriteria, BiasSegmentationType, SegmentationThresholdType};
-    use crate::errors::BiasError;
-    use crate::metrics::py_ml_metric::PyMachineLearningMetric;
+    use std::{
+        collections::{HashMap, HashSet},
+        env,
+        sync::OnceLock,
+    };
+
     use numpy::{
         dtype, PyArray1, PyArrayDescrMethods, PyArrayMethods, PyUntypedArray, PyUntypedArrayMethods,
     };
-    use pyo3::exceptions::{PyTypeError, PyValueError};
-    use pyo3::prelude::*;
-    use pyo3::pybacked::PyBackedStr;
-    use pyo3::types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyString};
-    use std::collections::{HashMap, HashSet};
-    use std::env;
-    use std::sync::OnceLock;
+    use pyo3::{
+        exceptions::{PyTypeError, PyValueError},
+        prelude::*,
+        pybacked::PyBackedStr,
+        types::{PyBool, PyDict, PyDictMethods, PyFloat, PyInt, PyString},
+    };
+
+    use super::{BiasSegmentationCriteria, BiasSegmentationType, SegmentationThresholdType};
+    use crate::{errors::BiasError, metrics::py_ml_metric::PyMachineLearningMetric};
 
     pub(crate) type PyI8NpArray1<'a> = Bound<'a, PyArray1<i8>>;
     pub(crate) type PyI32NpArray1<'a> = Bound<'a, PyArray1<i32>>;

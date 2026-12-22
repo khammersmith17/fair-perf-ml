@@ -15,17 +15,23 @@ from collections.abc import Sequence
 from typing import Protocol, Self
 
 import numpy as np
-from fair_perf_ml._internal import (FloatingPointDataSlice,
-                                    cast_floating_point_slice)
-from fair_perf_ml.models import (ClassificationDriftMetric, DriftReport,
-                                 DriftSnapshot, LinearRegressionDriftMetric,
-                                 ModelPerformanceDriftMetric,
-                                 PerformanceSnapshot)
 from numpy.typing import NDArray
 
-from .._fair_perf_ml import (PyBinaryClassificationStreaming,
-                             PyLinearRegressionStreaming,
-                             PyLogisticRegressionStreaming)
+from fair_perf_ml._internal import FloatingPointDataSlice, cast_floating_point_slice
+from fair_perf_ml.models import (
+    ClassificationDriftMetric,
+    DriftReport,
+    DriftSnapshot,
+    LinearRegressionDriftMetric,
+    ModelPerformanceDriftMetric,
+    PerformanceSnapshot,
+)
+
+from .._fair_perf_ml import (
+    PyBinaryClassificationStreaming,
+    PyLinearRegressionStreaming,
+    PyLogisticRegressionStreaming,
+)
 
 
 def _cast_f32(arr: FloatingPointDataSlice) -> NDArray[np.float32]:
@@ -236,7 +242,7 @@ class LinearRegressionStreaming(ModelPerfStreamingBase[float]):
     baseline at any point via snapshots or drift reports.
     """
 
-    __slots__ = "_inner"
+    __slots__ = ("_inner",)
 
     def __init__(self, y_true: Sequence[float], y_pred: Sequence[float]):
         """
@@ -245,9 +251,7 @@ class LinearRegressionStreaming(ModelPerfStreamingBase[float]):
             y_true: Sequence[float] - baseline ground truth values
             y_pred: Sequence[float] - baseline prediction values
         """
-        self._inner = PyLinearRegressionStreaming(
-            _cast_f32(y_true), _cast_f32(y_pred)
-        )
+        self._inner = PyLinearRegressionStreaming(_cast_f32(y_true), _cast_f32(y_pred))
 
     def update_stream(self, y_true: float, y_pred: float) -> None:
         """
@@ -267,9 +271,7 @@ class LinearRegressionStreaming(ModelPerfStreamingBase[float]):
             y_true: Sequence[float]
             y_pred: Sequence[float]
         """
-        self._inner.push_batch(
-            _cast_f32(y_true), _cast_f32(y_pred)
-        )
+        self._inner.push_batch(_cast_f32(y_true), _cast_f32(y_pred))
 
     def reset_baseline(self, y_true: Sequence[float], y_pred: Sequence[float]) -> None:
         """
@@ -278,9 +280,7 @@ class LinearRegressionStreaming(ModelPerfStreamingBase[float]):
             y_true: Sequence[float] - new baseline ground truth values
             y_pred: Sequence[float] - new baseline prediction values
         """
-        self._inner.reset_baseline(
-            _cast_f32(y_true), _cast_f32(y_pred)
-        )
+        self._inner.reset_baseline(_cast_f32(y_true), _cast_f32(y_pred))
 
     def flush(self) -> None:
         """
@@ -344,7 +344,7 @@ class LogisticRegressionStreaming(ModelPerfStreamingBase[float]):
     is applied to predicted probabilities to produce binary labels.
     """
 
-    __slots__ = "_inner"
+    __slots__ = ("_inner",)
 
     def __init__(
         self,
@@ -385,9 +385,7 @@ class LogisticRegressionStreaming(ModelPerfStreamingBase[float]):
             y_true: Sequence[float]
             y_pred: Sequence[float] - predicted probabilities
         """
-        self._inner.push_batch(
-            _cast_f32(y_true), _cast_f32(y_pred)
-        )
+        self._inner.push_batch(_cast_f32(y_true), _cast_f32(y_pred))
 
     def flush(self) -> None:
         """
@@ -403,9 +401,7 @@ class LogisticRegressionStreaming(ModelPerfStreamingBase[float]):
             y_true: Sequence[float] - new baseline ground truth values
             y_pred: Sequence[float] - new baseline predicted probabilities
         """
-        self._inner.reset_baseline(
-            _cast_f32(y_true), _cast_f32(y_pred)
-        )
+        self._inner.reset_baseline(_cast_f32(y_true), _cast_f32(y_pred))
 
     def reset_baseline_and_decision_threshold(
         self, y_true: Sequence[float], y_pred: Sequence[float], threshold: float

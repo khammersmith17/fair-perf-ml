@@ -1,13 +1,7 @@
 #[cfg(feature = "python")]
 pub(crate) mod py_api {
-    use crate::data_handler::py_types_handler::{
-        apply_label, label_python_bias_explicit_seg, report_to_py_dict, PyDictResult,
-    };
-    use crate::metrics::{ModelBiasMetric, ModelBiasMetricVec, FULL_MODEL_BIAS_METRICS};
-    use crate::model_bias::core::post_training_bias;
-    use crate::model_bias::DiscretePostTraining;
-    use crate::reporting::DriftReport;
-    use crate::runtime::ModelBiasRuntime;
+    use std::collections::HashMap;
+
     use numpy::PyUntypedArray;
     use pyo3::{
         prelude::*,
@@ -15,7 +9,16 @@ pub(crate) mod py_api {
         types::{IntoPyDict, PyDict},
         Bound, PyResult, Python,
     };
-    use std::collections::HashMap;
+
+    use crate::{
+        data_handler::py_types_handler::{
+            apply_label, label_python_bias_explicit_seg, report_to_py_dict, PyDictResult,
+        },
+        metrics::{ModelBiasMetric, ModelBiasMetricVec, FULL_MODEL_BIAS_METRICS},
+        model_bias::{core::post_training_bias, DiscretePostTraining},
+        reporting::DriftReport,
+        runtime::ModelBiasRuntime,
+    };
 
     // Allowing the large number of arguments given this crosses FFI boundary and given the
     // complexity of the task.

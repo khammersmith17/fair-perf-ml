@@ -1,7 +1,8 @@
-use crate::errors::InvalidMetricError;
+use std::{hash::Hash, sync::OnceLock};
+
 use serde::{Deserialize, Serialize};
-use std::hash::Hash;
-use std::sync::OnceLock;
+
+use crate::errors::InvalidMetricError;
 
 static STABILITIY_EPS: OnceLock<f64> = OnceLock::new();
 pub(crate) fn get_stability_eps() -> f64 {
@@ -28,8 +29,9 @@ impl MachineLearningMetric for LinearRegressionEvaluationMetric {}
 
 #[cfg(feature = "python")]
 pub(crate) mod py_ml_metric {
-    use crate::impl_metrics_table;
     use pyo3::{sync::PyOnceLock, types::PyString, Bound, Py, Python};
+
+    use crate::impl_metrics_table;
 
     /// Coerce to a Python string an intern it.
     pub(crate) trait PyMachineLearningMetric: super::MachineLearningMetric {

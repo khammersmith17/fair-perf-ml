@@ -2,6 +2,8 @@
 pub(crate) mod python_impl;
 pub mod statistics;
 pub mod streaming;
+use std::collections::HashMap;
+
 use crate::{
     errors::ModelPerformanceError,
     metrics::{ClassificationEvaluationMetric, LinearRegressionEvaluationMetric},
@@ -11,7 +13,6 @@ use crate::{
     },
     runtime::{BinaryClassificationRuntime, LinearRegressionRuntime, LogisticRegressionRuntime},
 };
-use std::collections::HashMap;
 
 /// Performs a runtime drift analysis for binary classification models against a stored baseline.
 /// Takes the baseline report, the latest report, the metrics to evaluate, and an acceptable drift

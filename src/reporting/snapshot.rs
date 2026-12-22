@@ -1,7 +1,8 @@
-use crate::drift::baseline::IdxMap;
+use std::{collections::HashMap, hash::Hash};
+
 use serde::Serialize;
-use std::collections::HashMap;
-use std::hash::Hash;
+
+use crate::drift::baseline::IdxMap;
 
 /// Point-in-time snapshot of a categorical runtime stream against its baseline.
 ///
@@ -99,7 +100,10 @@ impl<'a> ContinuousRuntimeSnapshotView<'a> {
             stream_bins,
             total_samples,
         } = self;
-        let stream_bins = stream_bins.iter().map(|count| *count / total_samples).collect();
+        let stream_bins = stream_bins
+            .iter()
+            .map(|count| *count / total_samples)
+            .collect();
 
         ContinuousRuntimeSnapshot {
             bin_edges: bin_edges.to_owned(),

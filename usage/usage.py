@@ -3,10 +3,18 @@ Demo of fair-perf-ml using an abalone dataset example.
 Work through the logic of computing baseline evaluations.
 """
 
-from typing import Tuple
-import pandas as pd
+import pandas as pd  # ty: ignore[import-not-found]
+from fair_perf_ml.data_bias import (
+    data_bias_perform_analysis,
+    data_bias_runtime_comparison,
+)
+from fair_perf_ml.model_bias import (
+    model_bias_perform_analysis,
+    model_bias_runtime_comparison,
+)
+from fair_perf_ml.model_perf import linear_regression_analysis, runtime_check_full
+from fair_perf_ml.models import AnalysisReport, DriftReport, ModelPerformanceReport
 from numpy.typing import NDArray
-from fair_perf_ml import data_bias, model_bias, model_perf
 
 
 class TestData:
@@ -38,21 +46,23 @@ class TestData:
 
     @property
     def runtime_feature_sex(self):
-        return self.baseline["sex"].to_numpy()
+        return self.runtime["sex"].to_numpy()
 
 
-def run_baseline(test_data: TestData) -> Tuple[dict, dict, dict]:
+def run_baseline(
+    test_data: TestData,
+) -> tuple[AnalysisReport, AnalysisReport, ModelPerformanceReport]:
     """
     Runs a baseline analysis for Data Bias, Model Performance, and Model Bias.
     """
-    data_bias_baseline = data_bias.perform_analysis(
+    data_bias_baseline = data_bias_perform_analysis(
         feature=test_data.baseline_feature_sex,
         ground_truth=test_data.baseline_ground_truth,
         feature_label_or_threshold="M",
         ground_truth_label_or_threshold=15,
     )
 
-    model_bias_baseline = model_bias.perform_analysis(
+    model_bias_baseline = model_bias_perform_analysis(
         feature=test_data.baseline_feature_sex,
         ground_truth=test_data.baseline_ground_truth,
         feature_label_or_threshold="M",
@@ -61,21 +71,22 @@ def run_baseline(test_data: TestData) -> Tuple[dict, dict, dict]:
         prediction_label_or_threshold=15.0,
     )
 
-    model_perf_baseline = model_perf.linear_regression_analysis(
+    model_perf_baseline = linear_regression_analysis(
         y_true=test_data.baseline_ground_truth, y_pred=test_data.baseline_predictions
     )
     return data_bias_baseline, model_bias_baseline, model_perf_baseline
 
 
-
-def runtime_model_performance(runtime_gt: NDArray, runtime_preds: NDArray, baseline: dict) -> dict:
+def runtime_model_performance(
+    runtime_gt: NDArray, runtime_preds: NDArray, baseline: ModelPerformanceReport
+) -> DriftReport:
     """
-    An example showing the use
+    Analyze runtime model performance and compare it against the baseline.
     """
-    runtime_analysis =  model_perf.linear_regression_analysis(
+    runtime_analysis = linear_regression_analysis(
         y_true=runtime_gt, y_pred=runtime_preds
     )
-    check_results = model_perf.runtime_check_full(
+    check_results = runtime_check_full(
         baseline=baseline,
         latest=runtime_analysis,
     )
@@ -83,8 +94,13 @@ def runtime_model_performance(runtime_gt: NDArray, runtime_preds: NDArray, basel
     return check_results
 
 
-def runtime_model_bias(features: NDArray, runtime_gt: NDArray, runtime_preds: NDArray, baseline: dict) -> dict:
-    model_bias_runtime = model_bias.perform_analysis(
+def runtime_model_bias(
+    features: NDArray,
+    runtime_gt: NDArray,
+    runtime_preds: NDArray,
+    baseline: AnalysisReport,
+) -> DriftReport:
+    model_bias_runtime = model_bias_perform_analysis(
         feature=features,
         ground_truth=runtime_gt,
         feature_label_or_threshold="M",
@@ -93,41 +109,48 @@ def runtime_model_bias(features: NDArray, runtime_gt: NDArray, runtime_preds: ND
         prediction_label_or_threshold=15.0,
     )
 
-    runtime_check = model_bias.runtime_comparison(
+    runtime_check = model_bias_runtime_comparison(
         baseline=baseline, comparison=model_bias_runtime
     )
-    
+
     return runtime_check
 
 
-def runtime_data_bias(features: NDArray, runtime_gt: NDArray, baseline: dict) -> dict:
-    data_bias_runtime = data_bias.perform_analysis(
+def runtime_data_bias(
+    features: NDArray, runtime_gt: NDArray, baseline: AnalysisReport
+) -> DriftReport:
+    data_bias_runtime = data_bias_perform_analysis(
         feature=features,
         ground_truth=runtime_gt,
         feature_label_or_threshold="M",
         ground_truth_label_or_threshold=15,
     )
 
-    runtime_check = data_bias.runtime_comparison(
+    runtime_check = data_bias_runtime_comparison(
         baseline=baseline, latest=data_bias_runtime
     )
 
     return runtime_check
 
 
-def fetch_runtime_data(test_data: TestData) -> Tuple[NDArray, NDArray, NDArray]:
-    return test_data.runtime_feature_sex, test_data.runtime_ground_truth, test_data.runtime_predictions
+def fetch_runtime_data(test_data: TestData) -> tuple[NDArray, NDArray, NDArray]:
+    return (
+        test_data.runtime_feature_sex,
+        test_data.runtime_ground_truth,
+        test_data.runtime_predictions,
+    )
 
 
-def evaluate_perf(runtime_perf_check: dict): # pyright: ignore
+def evaluate_perf(runtime_perf_check: DriftReport):
     raise NotImplementedError
 
-def evaluate_model_bias(runtime_check_mb: dict): # pyright: ignore
+
+def evaluate_model_bias(runtime_check_mb: DriftReport):
     raise NotImplementedError
 
-def evaluate_data_bias(runtime_check_db: dict): # pyright: ignore
-    raise NotImplementedError
 
+def evaluate_data_bias(runtime_check_db: DriftReport):
+    raise NotImplementedError
 
 
 if __name__ == "__main__":
@@ -153,11 +176,9 @@ if __name__ == "__main__":
     db_baseline, mb_baseline, perf_baseline = run_baseline(test_data)
     # STORE BASELINE SOMEWHERE THAT CAN FETCHED AT RUNTIME
 
-
     # RUNTIME
     # SIMULATING FETCHING RUNTIME DATA
     features, gt, preds = fetch_runtime_data(test_data)
-
 
     # PERFORM MONITORING
     runtime_perf = runtime_model_performance(gt, preds, perf_baseline)

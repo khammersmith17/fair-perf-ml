@@ -1,14 +1,13 @@
 #[cfg(feature = "python")]
 pub(crate) mod py_api {
 
-    use crate::data_handler::py_types_handler::PyDictResult;
+    use std::{num::NonZeroU64, time::Duration};
+
     use numpy::{array::PyArray1, PyReadonlyArray1};
     use pyo3::{intern, prelude::*, pybacked::PyBackedStr, pyclass, pymethods, types::PyDict};
-    use std::num::NonZeroU64;
-    use std::time::Duration;
 
     use crate::{
-        data_handler::py_types_handler,
+        data_handler::{py_types_handler, py_types_handler::PyDictResult},
         drift::{
             compute_drift_categorical_distribution, compute_drift_continuous_distribution,
             data_drift::{

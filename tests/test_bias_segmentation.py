@@ -1,16 +1,17 @@
 import numpy as np
 import pytest
-from fair_perf_ml._internal import (EmptyDatasetException,
-                                    NonUniformTypeException)
-from fair_perf_ml.bias.segmentation import (BiasDataPayload,
-                                            BiasPayloadTypeException,
-                                            BiasSegmentationThresholdType,
-                                            BiasSegmentationType,
-                                            InvalidBiasSegmentationConfig,
-                                            LabeledBiasSegmentation,
-                                            ThresholdBiasSegmentation,
-                                            _construct_explicit_bias_args,
-                                            bias_segmentation_criteria_factory)
+from fair_perf_ml._internal import EmptyDatasetException, NonUniformTypeException
+from fair_perf_ml.bias.segmentation import (
+    BiasDataPayload,
+    BiasPayloadTypeException,
+    BiasSegmentationThresholdType,
+    BiasSegmentationType,
+    InvalidBiasSegmentationConfig,
+    LabeledBiasSegmentation,
+    ThresholdBiasSegmentation,
+    _construct_explicit_bias_args,
+    bias_segmentation_criteria_factory,
+)
 
 
 def test_labeled_label_match():
@@ -52,28 +53,32 @@ def test_labeled_seg_value_type():
 
 def test_threshold_greater_than_above():
     seg = ThresholdBiasSegmentation(
-        0.5, BiasSegmentationThresholdType.GreaterThan  # pyright: ignore
+        0.5,
+        BiasSegmentationThresholdType.GreaterThan,  # pyright: ignore
     )
     assert seg._label(0.6) == 1
 
 
 def test_threshold_greater_than_equal():
     seg = ThresholdBiasSegmentation(
-        0.5, BiasSegmentationThresholdType.GreaterThan  # pyright: ignore
+        0.5,
+        BiasSegmentationThresholdType.GreaterThan,  # pyright: ignore
     )
     assert seg._label(0.5) == 0
 
 
 def test_threshold_greater_than_below():
     seg = ThresholdBiasSegmentation(
-        0.5, BiasSegmentationThresholdType.GreaterThan  # pyright: ignore
+        0.5,
+        BiasSegmentationThresholdType.GreaterThan,  # pyright: ignore
     )
     assert seg._label(0.4) == 0
 
 
 def test_threshold_greater_than_batch():
     seg = ThresholdBiasSegmentation(
-        0.5, BiasSegmentationThresholdType.GreaterThan  # pyright: ignore
+        0.5,
+        BiasSegmentationThresholdType.GreaterThan,  # pyright: ignore
     )
     result = seg._label_batch([0.4, 0.5, 0.6])
     assert result.tolist() == [0, 0, 1]
@@ -81,28 +86,32 @@ def test_threshold_greater_than_batch():
 
 def test_threshold_gte_above():
     seg = ThresholdBiasSegmentation(
-        0.5, BiasSegmentationThresholdType.GreaterThanEqualTo  # pyright: ignore
+        0.5,
+        BiasSegmentationThresholdType.GreaterThanEqualTo,  # pyright: ignore
     )
     assert seg._label(0.6) == 1
 
 
 def test_threshold_gte_equal():
     seg = ThresholdBiasSegmentation(
-        0.5, BiasSegmentationThresholdType.GreaterThanEqualTo  # pyright: ignore
+        0.5,
+        BiasSegmentationThresholdType.GreaterThanEqualTo,  # pyright: ignore
     )
     assert seg._label(0.5) == 1
 
 
 def test_threshold_gte_below():
     seg = ThresholdBiasSegmentation(
-        0.5, BiasSegmentationThresholdType.GreaterThanEqualTo  # pyright: ignore
+        0.5,
+        BiasSegmentationThresholdType.GreaterThanEqualTo,  # pyright: ignore
     )
     assert seg._label(0.4) == 0
 
 
 def test_threshold_gte_batch():
     seg = ThresholdBiasSegmentation(
-        0.5, BiasSegmentationThresholdType.GreaterThanEqualTo  # pyright: ignore
+        0.5,
+        BiasSegmentationThresholdType.GreaterThanEqualTo,  # pyright: ignore
     )
     result = seg._label_batch([0.4, 0.5, 0.6])
     assert result.tolist() == [0, 1, 1]
@@ -110,28 +119,32 @@ def test_threshold_gte_batch():
 
 def test_threshold_less_than_below():
     seg = ThresholdBiasSegmentation(
-        0.5, BiasSegmentationThresholdType.LessThan  # pyright: ignore
+        0.5,
+        BiasSegmentationThresholdType.LessThan,  # pyright: ignore
     )
     assert seg._label(0.4) == 1
 
 
 def test_threshold_less_than_equal():
     seg = ThresholdBiasSegmentation(
-        0.5, BiasSegmentationThresholdType.LessThan  # pyright: ignore
+        0.5,
+        BiasSegmentationThresholdType.LessThan,  # pyright: ignore
     )
     assert seg._label(0.5) == 0
 
 
 def test_threshold_less_than_above():
     seg = ThresholdBiasSegmentation(
-        0.5, BiasSegmentationThresholdType.LessThan  # pyright: ignore
+        0.5,
+        BiasSegmentationThresholdType.LessThan,  # pyright: ignore
     )
     assert seg._label(0.6) == 0
 
 
 def test_threshold_less_than_batch():
     seg = ThresholdBiasSegmentation(
-        0.5, BiasSegmentationThresholdType.LessThan  # pyright: ignore
+        0.5,
+        BiasSegmentationThresholdType.LessThan,  # pyright: ignore
     )
     result = seg._label_batch([0.4, 0.5, 0.6])
     assert result.tolist() == [1, 0, 0]
@@ -139,28 +152,32 @@ def test_threshold_less_than_batch():
 
 def test_threshold_lte_below():
     seg = ThresholdBiasSegmentation(
-        0.5, BiasSegmentationThresholdType.LessThanEqualTo  # pyright: ignore
+        0.5,
+        BiasSegmentationThresholdType.LessThanEqualTo,  # pyright: ignore
     )
     assert seg._label(0.4) == 1
 
 
 def test_threshold_lte_equal():
     seg = ThresholdBiasSegmentation(
-        0.5, BiasSegmentationThresholdType.LessThanEqualTo  # pyright: ignore
+        0.5,
+        BiasSegmentationThresholdType.LessThanEqualTo,  # pyright: ignore
     )
     assert seg._label(0.5) == 1
 
 
 def test_threshold_lte_above():
     seg = ThresholdBiasSegmentation(
-        0.5, BiasSegmentationThresholdType.LessThanEqualTo  # pyright: ignore
+        0.5,
+        BiasSegmentationThresholdType.LessThanEqualTo,  # pyright: ignore
     )
     assert seg._label(0.6) == 0
 
 
 def test_threshold_lte_batch():
     seg = ThresholdBiasSegmentation(
-        0.5, BiasSegmentationThresholdType.LessThanEqualTo  # pyright: ignore
+        0.5,
+        BiasSegmentationThresholdType.LessThanEqualTo,  # pyright: ignore
     )
     result = seg._label_batch([0.4, 0.5, 0.6])
     assert result.tolist() == [1, 1, 0]
@@ -168,14 +185,16 @@ def test_threshold_lte_batch():
 
 def test_threshold_seg_type():
     seg = ThresholdBiasSegmentation(
-        0.5, BiasSegmentationThresholdType.GreaterThan  # pyright: ignore
+        0.5,
+        BiasSegmentationThresholdType.GreaterThan,  # pyright: ignore
     )
     assert seg._seg_type == BiasSegmentationType.Threshold
 
 
 def test_threshold_thres_type():
     seg = ThresholdBiasSegmentation(
-        0.5, BiasSegmentationThresholdType.LessThan  # pyright: ignore
+        0.5,
+        BiasSegmentationThresholdType.LessThan,  # pyright: ignore
     )
     assert seg._thres_type == BiasSegmentationThresholdType.LessThan
 
@@ -260,7 +279,8 @@ def test_payload_factory_threshold_valid():
         BiasSegmentationThresholdType.GreaterThan,
     )
     assert isinstance(
-        payload._seg_criteria, ThresholdBiasSegmentation  # pyright: ignore
+        payload._seg_criteria,
+        ThresholdBiasSegmentation,  # pyright: ignore
     )
 
 

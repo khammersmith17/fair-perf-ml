@@ -15,19 +15,20 @@ use crate::{
 
 #[cfg(feature = "python")]
 pub(crate) mod py_api {
+    use pyo3::{prelude::*, pybacked::PyBackedStr, types::IntoPyDict};
+
     use super::{
         BinaryClassificationStreaming, LinearRegressionStreaming, LogisticRegressionStreaming,
     };
-    use crate::data_handler::py_types_handler::{
-        report_to_py_dict as perf_report_to_py_dict, PyDictResult, PyF32NpArray1, PyI32NpArray1,
+    use crate::{
+        data_handler::py_types_handler::{
+            report_to_py_dict as perf_report_to_py_dict, PyDictResult, PyF32NpArray1, PyI32NpArray1,
+        },
+        metrics::{
+            ClassificationMetricVec, LinearRegressionMetricVec, LogisticRegressionMetricVec,
+        },
+        numpy_slice1d,
     };
-    use crate::metrics::{
-        ClassificationMetricVec, LinearRegressionMetricVec, LogisticRegressionMetricVec,
-    };
-    use crate::numpy_slice1d;
-    use pyo3::prelude::*;
-    use pyo3::pybacked::PyBackedStr;
-    use pyo3::types::IntoPyDict;
 
     // All types here are simply logical wrappers around core types, simply to expose the apis to
     // python through FFI.
@@ -853,8 +854,9 @@ impl LogisticRegressionStreaming {
 
 #[cfg(test)]
 mod analysis_report_test_containers {
-    use crate::metrics::LinearRegressionEvaluationMetric as LRM;
-    use crate::runtime::EQUALITY_ERROR_ALLOWANCE;
+    use crate::{
+        metrics::LinearRegressionEvaluationMetric as LRM, runtime::EQUALITY_ERROR_ALLOWANCE,
+    };
     #[derive(Debug)]
     pub struct TestLinearRegressionReport(
         pub(super) crate::reporting::LinearRegressionAnalysisReport,
@@ -1052,12 +1054,13 @@ mod analysis_report_test_containers {
 
 #[cfg(test)]
 mod test_perf_streaming {
-    use super::*;
-    use crate::runtime::{BinaryClassificationRuntime, LinearRegressionRuntime};
     use analysis_report_test_containers::{
         TestBinaryClassificationAnalysisReport, TestLinearRegressionReport,
         TestLogisticRegressionAnalysisReport,
     };
+
+    use super::*;
+    use crate::runtime::{BinaryClassificationRuntime, LinearRegressionRuntime};
 
     /*
      * 1. Test the accumulation of the error buckets from LinearRegressionErrorBuckets/

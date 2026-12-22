@@ -2,10 +2,16 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
-from fair_perf_ml.bias.segmentation import (BiasSegmentationProtocol,
-                                            SegmentationValueBounds)
-from fair_perf_ml.models import (DataBiasDriftMetric, DriftReport,
-                                 DriftSnapshot, PerformanceSnapshot)
+from fair_perf_ml.bias.segmentation import (
+    BiasSegmentationProtocol,
+    SegmentationValueBounds,
+)
+from fair_perf_ml.models import (
+    DataBiasDriftMetric,
+    DriftReport,
+    DriftSnapshot,
+    PerformanceSnapshot,
+)
 
 from .._fair_perf_ml import PyDataBiasStreaming
 
@@ -19,7 +25,7 @@ class DataBiasStreaming[F: SegmentationValueBounds, G: SegmentationValueBounds]:
     Wraps the internal core rust logic.
     """
 
-    __slots__ = ("_inner", "_f_seg_criteria", "_gt_seg_criteria")
+    __slots__ = ("_f_seg_criteria", "_gt_seg_criteria", "_inner")
 
     def __init__(
         self,

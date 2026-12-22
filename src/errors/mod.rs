@@ -140,8 +140,9 @@ impl From<BiasError> for ModelPerformanceError {
 
 #[cfg(feature = "python")]
 pub(crate) mod py_errors {
-    use super::*;
     use pyo3::{exceptions, PyErr};
+
+    use super::*;
 
     impl From<DataBiasRuntimeError> for PyErr {
         fn from(err: DataBiasRuntimeError) -> PyErr {

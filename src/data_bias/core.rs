@@ -1,6 +1,7 @@
+use std::collections::HashMap;
+
 use super::{DataBiasAnalysisReport, PreTraining};
 use crate::errors::ModelPerfResult;
-use std::collections::HashMap;
 
 pub fn pre_training_bias(data: PreTraining) -> ModelPerfResult<DataBiasAnalysisReport> {
     use super::statistics::inner as stats;
@@ -25,11 +26,11 @@ pub fn pre_training_bias(data: PreTraining) -> ModelPerfResult<DataBiasAnalysisR
 
 #[cfg(test)]
 mod db_core {
-    use super::super::statistics as stats;
-    use super::*;
-    use crate::data_handler::BiasSegmentationCriteria;
-    use crate::data_handler::BiasSegmentationType;
-    use crate::metrics::DataBiasMetric as M;
+    use super::{super::statistics as stats, *};
+    use crate::{
+        data_handler::{BiasSegmentationCriteria, BiasSegmentationType},
+        metrics::DataBiasMetric as M,
+    };
 
     #[test]
     fn test_ad_hoc_segmentation() {

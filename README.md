@@ -138,7 +138,7 @@ data_bias_baseline = data_bias.perform_analysis(
     feature=[...],
     ground_truth=[...],
     feature_label_or_threshold=...,
-    ground_truth_label_or_threshold=...
+    ground_truth_label_or_threshold=...,
 )
 
 model_bias_baseline = model_bias.perform_analysis(
@@ -147,7 +147,7 @@ model_bias_baseline = model_bias.perform_analysis(
     predictions=[...],
     feature_label_or_threshold=...,
     ground_truth_label_or_threshold=...,
-    prediction_label_or_threshold=...
+    prediction_label_or_threshold=...,
 )
 
 # Save data_bias_baseline and model_bias_baseline to persistent storage.
@@ -158,7 +158,7 @@ data_bias_latest = data_bias.perform_analysis(
     feature=[...],
     ground_truth=[...],
     feature_label_or_threshold=...,
-    ground_truth_label_or_threshold=...
+    ground_truth_label_or_threshold=...,
 )
 
 model_bias_latest = model_bias.perform_analysis(
@@ -167,7 +167,7 @@ model_bias_latest = model_bias.perform_analysis(
     predictions=[...],
     feature_label_or_threshold=...,
     ground_truth_label_or_threshold=...,
-    prediction_label_or_threshold=...
+    prediction_label_or_threshold=...,
 )
 
 # Load baselines from storage.
@@ -175,8 +175,7 @@ data_bias_baseline = ...
 model_bias_baseline = ...
 
 data_result = data_bias.runtime_comparison(
-    baseline=data_bias_baseline,
-    latest=data_bias_latest
+    baseline=data_bias_baseline, latest=data_bias_latest
 )
 
 if data_result.passed:
@@ -185,8 +184,7 @@ else:
     print("Data bias check failed", data_result.failed_report)
 
 model_result = model_bias.runtime_comparison(
-    baseline=model_bias_baseline,
-    latest=model_bias_latest
+    baseline=model_bias_baseline, latest=model_bias_latest
 )
 
 if model_result.passed:
@@ -235,19 +233,17 @@ from fair_perf_ml.bias.streaming import DataBiasStreaming, ModelBiasStreaming
 from fair_perf_ml.bias.streaming import BiasSegmentationCriteria, BiasSegmentationType
 
 feature_criteria = BiasSegmentationCriteria(
-    segmentation_type=BiasSegmentationType.Label,
-    label="female"
+    segmentation_type=BiasSegmentationType.Label, label="female"
 )
 ground_truth_criteria = BiasSegmentationCriteria(
-    segmentation_type=BiasSegmentationType.Label,
-    label=1
+    segmentation_type=BiasSegmentationType.Label, label=1
 )
 
 monitor = DataBiasStreaming(
     feature_segment_criteria=feature_criteria,
     ground_truth_segment_criteria=ground_truth_criteria,
-    feature_data=[...],   # baseline feature data
-    ground_truth_data=[...]  # baseline ground truth data
+    feature_data=[...],  # baseline feature data
+    ground_truth_data=[...],  # baseline ground truth data
 )
 
 # Accumulate data as it arrives.
@@ -288,7 +284,7 @@ result = model_perf.runtime_check_full(baseline=baseline, latest=runtime)
 result = model_perf.partial_runtime_check(
     baseline=baseline,
     latest=runtime,
-    metrics=["RootMeanSquaredError", "MeanSquaredError", "RSquared"]
+    metrics=["RootMeanSquaredError", "MeanSquaredError", "RSquared"],
 )
 
 if result.passed:
@@ -370,9 +366,9 @@ from fair_perf_ml.model_perf.streaming import (
 
 # Initialize with baseline data (e.g. from a holdout set).
 monitor = BinaryClassificationStreaming(
-    label=1,          # positive class label
-    y_true=[...],     # baseline ground truth
-    y_pred=[...]      # baseline predictions
+    label=1,  # positive class label
+    y_true=[...],  # baseline ground truth
+    y_pred=[...],  # baseline predictions
 )
 
 # Accumulate predictions and ground truth as they arrive.
@@ -389,9 +385,10 @@ if not report.passed:
 
 # Check only specific metrics.
 from fair_perf_ml.models import ClassificationDriftMetric
+
 partial = monitor.drift_report_partial_metrics(
     metrics=[ClassificationDriftMetric.F1Score, ClassificationDriftMetric.Accuracy],
-    drift_threshold=0.05
+    drift_threshold=0.05,
 )
 
 # Reset the runtime window without touching the baseline.
@@ -412,8 +409,7 @@ from fair_perf_ml.drift.base import ContinuousDataDrift, CategoricalDataDrift
 drift = ContinuousDataDrift(baseline_data=[...], quantile_type="FreedmanDiaconis")
 score = drift.compute_drift(runtime_data=[...], drift_metric="JensenShannon")
 scores = drift.compute_drift_multiple_criteria(
-    runtime_data=[...],
-    drift_metrics=["JensenShannon", "WassersteinDistance"]
+    runtime_data=[...], drift_metrics=["JensenShannon", "WassersteinDistance"]
 )
 
 # Categorical features.

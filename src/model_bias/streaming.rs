@@ -1,24 +1,27 @@
 use super::{BucketGeneralizedEntropy, PostTraining};
-use crate::data_handler::BiasSegmentationCriteria;
-use crate::errors::{ModelPerfResult, ModelPerformanceError};
-use crate::metrics::ModelBiasMetric;
-use crate::reporting::{
-    DriftReport, ModelBiasAnalysisReport, ModelBiasDriftSnapshot, DEFAULT_DRIFT_THRESHOLD,
+use crate::{
+    data_handler::BiasSegmentationCriteria,
+    errors::{ModelPerfResult, ModelPerformanceError},
+    metrics::ModelBiasMetric,
+    reporting::{
+        DriftReport, ModelBiasAnalysisReport, ModelBiasDriftSnapshot, DEFAULT_DRIFT_THRESHOLD,
+    },
+    runtime::ModelBiasRuntime,
 };
-use crate::runtime::ModelBiasRuntime;
 
 #[cfg(feature = "python")]
 pub(crate) mod py_api {
+    use pyo3::{prelude::*, pybacked::PyBackedStr, types::IntoPyDict};
+
     use super::StreamingModelBias;
-    use crate::data_handler::{
-        py_types_handler::{report_to_py_dict, PyDictResult, PyI8NpArray1},
-        BiasSegmentationCriteria, BiasSegmentationType,
+    use crate::{
+        data_handler::{
+            py_types_handler::{report_to_py_dict, PyDictResult, PyI8NpArray1},
+            BiasSegmentationCriteria, BiasSegmentationType,
+        },
+        metrics::ModelBiasMetricVec,
+        numpy_slice1d,
     };
-    use crate::metrics::ModelBiasMetricVec;
-    use crate::numpy_slice1d;
-    use pyo3::prelude::*;
-    use pyo3::pybacked::PyBackedStr;
-    use pyo3::types::IntoPyDict;
 
     #[pyclass]
     pub(crate) struct PyModelBiasStreaming {
@@ -339,15 +342,15 @@ where
 #[cfg(test)]
 mod model_bias_strming_tests {
     use super::*;
-    use crate::data_handler::{BiasSegmentationType, SegmentationThresholdType};
-
     /*
      * These tests validate that the streaming accumulation logic is functionally equivalent to
      * performing the same computations on a discrete dataset.
      * */
-
     use crate::metrics::ModelBiasMetric;
-    use crate::runtime::EQUALITY_ERROR_ALLOWANCE;
+    use crate::{
+        data_handler::{BiasSegmentationType, SegmentationThresholdType},
+        runtime::EQUALITY_ERROR_ALLOWANCE,
+    };
 
     #[derive(Debug)]
     struct TestModelBiasAnalysisReport(crate::reporting::ModelBiasAnalysisReport);

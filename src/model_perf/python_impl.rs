@@ -1,20 +1,7 @@
 #[cfg(feature = "python")]
 pub(crate) mod py_api {
-    /// Python interface into the core logic.
-    use super::super::{
-        classification_performance_runtime, logistic_performance_runtime,
-        model_perf_binary_classification_analysis, model_perf_linear_regression_analysis,
-        model_perf_logistic_regression_analysis, regression_performance_runtime,
-        ModelPerformanceError,
-    };
-    use crate::data_handler::py_types_handler::{
-        determine_type, map_numeric_f64, report_to_py_dict, PassedType,
-    };
-    use crate::metrics::{
-        ClassificationMetricVec, LinearRegressionMetricVec, LogisticRegressionMetricVec,
-        FULL_BINARY_CLASSIFICATION_METRICS, FULL_LOGISTIC_REGRESSION_METRICS,
-        FULL_REGRESSION_METRICS,
-    };
+    use std::collections::HashMap;
+
     use numpy::PyUntypedArray;
     use pyo3::{
         prelude::*,
@@ -22,7 +9,24 @@ pub(crate) mod py_api {
         types::{IntoPyDict, PyDict},
         Bound,
     };
-    use std::collections::HashMap;
+
+    /// Python interface into the core logic.
+    use super::super::{
+        classification_performance_runtime, logistic_performance_runtime,
+        model_perf_binary_classification_analysis, model_perf_linear_regression_analysis,
+        model_perf_logistic_regression_analysis, regression_performance_runtime,
+        ModelPerformanceError,
+    };
+    use crate::{
+        data_handler::py_types_handler::{
+            determine_type, map_numeric_f64, report_to_py_dict, PassedType,
+        },
+        metrics::{
+            ClassificationMetricVec, LinearRegressionMetricVec, LogisticRegressionMetricVec,
+            FULL_BINARY_CLASSIFICATION_METRICS, FULL_LOGISTIC_REGRESSION_METRICS,
+            FULL_REGRESSION_METRICS,
+        },
+    };
 
     #[pyfunction]
     #[pyo3(signature = (baseline, latest, threshold=0.10))]

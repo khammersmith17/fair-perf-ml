@@ -1,20 +1,25 @@
+use std::{
+    borrow::Borrow,
+    hash::Hash,
+    marker::PhantomData,
+    num::NonZeroU64,
+    time::{Duration, Instant},
+};
+
 use super::{
     baseline::{BaselineCategoricalBins, BaselineContinuousBins},
     distribution::QuantileType,
     drift_metrics::{global_compute_drift, DataDriftType, DriftContainer, DriftContainerType},
     DEFAULT_DECAY_HALF_LIFE, DEFAULT_MAX_STREAM_SIZE, DEFAULT_STREAM_FLUSH_CADENCE,
 };
-use crate::errors::DriftError;
-use crate::reporting::{
-    CategoricalBaselineExport, CategoricalBaselineView, CategoricalRuntimeSnapshot,
-    CategoricalRuntimeSnapshotView, ContinuousBaselineExport, ContinuousBaselineView,
-    ContinuousRuntimeSnapshot, ContinuousRuntimeSnapshotView,
+use crate::{
+    errors::DriftError,
+    reporting::{
+        CategoricalBaselineExport, CategoricalBaselineView, CategoricalRuntimeSnapshot,
+        CategoricalRuntimeSnapshotView, ContinuousBaselineExport, ContinuousBaselineView,
+        ContinuousRuntimeSnapshot, ContinuousRuntimeSnapshotView,
+    },
 };
-use std::borrow::Borrow;
-use std::hash::Hash;
-use std::marker::PhantomData;
-use std::num::NonZeroU64;
-use std::time::{Duration, Instant};
 
 #[derive(Debug)]
 enum StreamModeInner {

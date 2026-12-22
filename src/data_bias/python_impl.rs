@@ -1,16 +1,20 @@
 #[cfg(feature = "python")]
 pub(crate) mod py_api {
-    use crate::data_bias::{core::pre_training_bias, data_bias_runtime_check, PreTraining};
-    use crate::data_handler::py_types_handler::{
-        apply_label, label_python_bias_explicit_seg, report_to_py_dict, PyDictResult,
-    };
-    use crate::errors::{BiasError, InvalidMetricError};
-    use crate::metrics::{DataBiasMetric, DataBiasMetricVec};
-    use crate::reporting::{DataBiasAnalysisReport, DriftReport};
-    use crate::runtime::DataBiasRuntime;
+    use std::collections::HashMap;
+
     use numpy::PyUntypedArray;
     use pyo3::{prelude::*, pybacked::PyBackedStr, types::IntoPyDict, Bound, Python};
-    use std::collections::HashMap;
+
+    use crate::{
+        data_bias::{core::pre_training_bias, data_bias_runtime_check, PreTraining},
+        data_handler::py_types_handler::{
+            apply_label, label_python_bias_explicit_seg, report_to_py_dict, PyDictResult,
+        },
+        errors::{BiasError, InvalidMetricError},
+        metrics::{DataBiasMetric, DataBiasMetricVec},
+        reporting::{DataBiasAnalysisReport, DriftReport},
+        runtime::DataBiasRuntime,
+    };
 
     fn data_bias_analysis_core(
         labeled_features: Vec<i16>,

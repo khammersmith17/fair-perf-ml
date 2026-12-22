@@ -3,11 +3,12 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from enum import Enum
-from typing import Any, NamedTuple, Protocol, Self, TypeAlias, cast
+from typing import Any, NamedTuple, Protocol, Self, cast
 
 import numpy as np
-from fair_perf_ml._internal import _extract_sequence_type
 from numpy.typing import NDArray
+
+from fair_perf_ml._internal import _extract_sequence_type
 
 
 class BiasPayloadTypeException(Exception):
@@ -62,13 +63,14 @@ class SegmentationValueBounds(Protocol):
     Protocol to enforces typing. The type used for segmentation should
     safely implement __eq__ and __ge__.
 
-    pyright does not like this, as Self is interpreted as the Protocol and not
-    the type that implements the protocol. As long as the types used satisfy this
-    contract, pyright can safely be ignored.
+    Parameters are positional-only to match the builtin signatures, e.g.
+    `str.__eq__(self, value, /)`. The `__ge__` operand is typed `Any`, as a
+    protocol cannot express "the implementing type" (`Self` resolves to the
+    protocol itself), and builtins only accept their own type there.
     """
 
-    def __eq__(self, other: object) -> bool: ...
-    def __ge__(self, __other: Self) -> bool: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __ge__(self, other: Any, /) -> bool: ...
 
 
 class DiscreteAnalysisSegmentationValueBounds(SegmentationValueBounds, Protocol):
@@ -133,7 +135,7 @@ class LabeledBiasSegmentation[T: SegmentationValueBounds](BiasSegmentationProtoc
     equality types.
     """
 
-    __slots__ = "_value"
+    __slots__ = ("_value",)
 
     def __init__(
         self,
@@ -170,7 +172,7 @@ class ThresholdBiasSegmentation[T: SegmentationValueBounds](BiasSegmentationProt
     ordered types.
     """
 
-    __slots__ = ("_value", "_threshold_type")
+    __slots__ = ("_threshold_type", "_value")
 
     def __init__(self, value: T, threshold_type: BiasSegmentationThresholdType | str):
         self._value = value
@@ -288,7 +290,7 @@ class BiasDataPayload[T: SegmentationValueBounds]:
     Convience type that groups a dataset and the segmentation criteria as a single unit.
     """
 
-    __slots__ = ("_seg_criteria", "_payload")
+    __slots__ = ("_payload", "_seg_criteria")
 
     def __init__(
         self,
@@ -350,13 +352,13 @@ _NATIVE_NUMERIC_DTYPES = frozenset(
 )
 
 
-def _is_type_native(t: TypeAlias) -> bool:
+def _is_type_native(t: np.dtype) -> bool:
     return t in _NATIVE_NUMERIC_DTYPES
 
 
-def _construct_explicit_bias_args[
-    T: DiscreteAnalysisSegmentationValueBounds
-](payload: BiasDataPayload[T]) -> _ExplicitAnalysisArgs:
+def _construct_explicit_bias_args[T: DiscreteAnalysisSegmentationValueBounds](
+    payload: BiasDataPayload[T],
+) -> _ExplicitAnalysisArgs:
     """
     Construct the arguments for a single dimension of data. Organizes arguments
     before passing the arguments down to core Rust logic.
@@ -370,9 +372,9 @@ def _construct_explicit_bias_args[
             raise InvalidBiasSegmentationConfig
 
 
-def _cast_sequence_and_label_thres[
-    T: DiscreteAnalysisSegmentationValueBounds
-](payload: BiasDataPayload[T]) -> _ExplicitAnalysisArgs:
+def _cast_sequence_and_label_thres[T: DiscreteAnalysisSegmentationValueBounds](
+    payload: BiasDataPayload[T],
+) -> _ExplicitAnalysisArgs:
     """
     Apply segmentation and class labeling for thresholded segmentation.
     """
@@ -398,9 +400,9 @@ def _cast_sequence_and_label_thres[
     )
 
 
-def _cast_sequence_and_label_label[
-    T: DiscreteAnalysisSegmentationValueBounds
-](payload: BiasDataPayload[T]) -> _ExplicitAnalysisArgs:
+def _cast_sequence_and_label_label[T: DiscreteAnalysisSegmentationValueBounds](
+    payload: BiasDataPayload[T],
+) -> _ExplicitAnalysisArgs:
     """
     Apply segmentation and class labeling for labeled segmentation.
     """
