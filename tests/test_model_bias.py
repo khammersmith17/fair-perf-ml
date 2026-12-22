@@ -1,13 +1,17 @@
 import numpy as np
 import pytest
-from fair_perf_ml.bias.segmentation import (BiasDataPayload,
-                                            BiasSegmentationType,
-                                            LabeledBiasSegmentation)
+from fair_perf_ml.bias.segmentation import (
+    BiasDataPayload,
+    BiasSegmentationType,
+    LabeledBiasSegmentation,
+)
 from fair_perf_ml.model_bias import (
-    ModelBiasStreaming, model_bias_partial_runtime_comparison,
+    ModelBiasStreaming,
+    model_bias_partial_runtime_comparison,
     model_bias_perform_analysis,
     model_bias_perform_analysis_explicit_segmentation,
-    model_bias_runtime_comparison)
+    model_bias_runtime_comparison,
+)
 from fair_perf_ml.models import ModelBiasMetric
 
 # ---------------------------------------------------------------------------

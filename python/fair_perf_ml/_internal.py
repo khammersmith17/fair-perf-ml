@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import Any, TypeAlias, cast
+from typing import Any, cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -42,8 +42,8 @@ class EmptyDatasetException(Exception):
         super().__init__(msg, *args)
 
 
-FloatingPointDataSlice: TypeAlias = Sequence[float] | list[float] | NDArray
-UniformTypeDataSlice: TypeAlias = Sequence[int | float | str] | NDArray
+type FloatingPointDataSlice = Sequence[float] | list[float] | NDArray
+type UniformTypeDataSlice = Sequence[int | float | str] | NDArray
 
 
 def cast_floating_point_slice(arr: FloatingPointDataSlice) -> NDArray:
@@ -65,7 +65,7 @@ def check_and_convert_type[T](arr: NDArray | Sequence[T]) -> NDArray:
         return cast(NDArray, arr)
 
     arr = cast(Sequence[T], arr)
-    if not _is_uniform_type(cast(Sequence[T], arr)):
+    if not _is_uniform_type(arr):
         raise NonUniformTypeException
     return _convert_obj_type(arr)
 
@@ -91,7 +91,7 @@ def _is_uniform_type(arr: Sequence[Any]) -> bool:
     if len(arr) == 0:
         raise EmptyDatasetException
     T = type(arr[0])
-    return all((isinstance(item, T) for item in arr))
+    return all(isinstance(item, T) for item in arr)
 
 
 def _convert_obj_type(arr: Sequence[Any]) -> NDArray:

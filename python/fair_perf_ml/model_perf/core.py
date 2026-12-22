@@ -1,24 +1,29 @@
 from typing import NamedTuple, cast
 
-from fair_perf_ml._internal import (FloatingPointDataSlice,
-                                    check_and_convert_type)
-from fair_perf_ml.models import (BinaryClassificationReport, DriftReport,
-                                 LinearRegressionReport,
-                                 LogisticRegressionReport,
-                                 MachineLearningMetric, ModelPerformanceReport,
-                                 ModelType)
 from numpy.typing import NDArray
 from pydantic import ValidationError
 
-from .._fair_perf_ml import (py_model_perf_class_rt_full,
-                             py_model_perf_class_rt_partial,
-                             py_model_perf_classification,
-                             py_model_perf_lin_reg_rt_full,
-                             py_model_perf_lin_reg_rt_partial,
-                             py_model_perf_linear_regression,
-                             py_model_perf_log_reg_rt_full,
-                             py_model_perf_log_reg_rt_partial,
-                             py_model_perf_logistic_regression)
+from fair_perf_ml._fair_perf_ml import (
+    py_model_perf_class_rt_full,
+    py_model_perf_class_rt_partial,
+    py_model_perf_classification,
+    py_model_perf_lin_reg_rt_full,
+    py_model_perf_lin_reg_rt_partial,
+    py_model_perf_linear_regression,
+    py_model_perf_log_reg_rt_full,
+    py_model_perf_log_reg_rt_partial,
+    py_model_perf_logistic_regression,
+)
+from fair_perf_ml._internal import FloatingPointDataSlice, check_and_convert_type
+from fair_perf_ml.models import (
+    BinaryClassificationReport,
+    DriftReport,
+    LinearRegressionReport,
+    LogisticRegressionReport,
+    MachineLearningMetric,
+    ModelPerformanceReport,
+    ModelType,
+)
 
 
 class DifferentModelTypes(Exception):
@@ -199,7 +204,6 @@ def _dispatch_runtime_check(
                 cleaned_args.baseline, cleaned_args.runtime, threshold
             )
         case (ModelType.LogisticRegression, None):
-
             return py_model_perf_log_reg_rt_full(
                 cleaned_args.baseline, cleaned_args.runtime, threshold
             )

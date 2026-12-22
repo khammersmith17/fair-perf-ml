@@ -1,20 +1,25 @@
 use super::PreTraining;
-use crate::data_handler::BiasSegmentationCriteria;
-use crate::errors::{ModelPerfResult, ModelPerformanceError};
-use crate::metrics::DataBiasMetric;
-use crate::reporting::{DataBiasAnalysisReport, DataBiasDriftSnapshot, DriftReport};
-use crate::runtime::DataBiasRuntime;
+use crate::{
+    data_handler::BiasSegmentationCriteria,
+    errors::{ModelPerfResult, ModelPerformanceError},
+    metrics::DataBiasMetric,
+    reporting::{DataBiasAnalysisReport, DataBiasDriftSnapshot, DriftReport},
+    runtime::DataBiasRuntime,
+};
 
 #[cfg(feature = "python")]
 pub(crate) mod py_api {
+    use pyo3::{prelude::*, pybacked::PyBackedStr, types::IntoPyDict};
+
     use super::StreamingDataBias;
-    use crate::data_handler::{
-        py_types_handler::{report_to_py_dict, PyDictResult},
-        BiasSegmentationCriteria, BiasSegmentationType,
+    use crate::{
+        data_handler::{
+            py_types_handler::{report_to_py_dict, PyDictResult, PyI8NpArray1},
+            BiasSegmentationCriteria, BiasSegmentationType,
+        },
+        metrics::DataBiasMetricVec,
+        numpy_slice1d,
     };
-    use crate::metrics::DataBiasMetricVec;
-    use pyo3::prelude::*;
-    use pyo3::types::IntoPyDict;
 
     // for the bias streaming, the python api here will accept already labeled data to limit the
     // type complexity here. So the labeling will happen in the python api
@@ -29,11 +34,17 @@ pub(crate) mod py_api {
     #[pymethods]
     impl PyDataBiasStreaming {
         #[new]
-        fn new(feature_data: Vec<i8>, gt_data: Vec<i8>) -> PyResult<PyDataBiasStreaming> {
+        fn new(
+            feature_data: PyI8NpArray1<'_>,
+            gt_data: PyI8NpArray1<'_>,
+        ) -> PyResult<PyDataBiasStreaming> {
+            numpy_slice1d!(feature_ref = feature_data);
+            numpy_slice1d!(gt_ref = gt_data);
+
             let inner = StreamingDataBias::new(
-                &feature_data,
+                feature_ref,
                 BiasSegmentationCriteria::new(1_i8, BiasSegmentationType::Label),
-                &gt_data,
+                gt_ref,
                 BiasSegmentationCriteria::new(1_i8, BiasSegmentationType::Label),
             )?;
             Ok(PyDataBiasStreaming { inner })
@@ -47,13 +58,19 @@ pub(crate) mod py_api {
             self.inner.push(&f, &g)
         }
 
-        fn push_batch(&mut self, f: Vec<i8>, g: Vec<i8>) -> PyResult<()> {
-            self.inner.push_batch(&f, &g)?;
+        fn push_batch(&mut self, f: PyI8NpArray1<'_>, g: PyI8NpArray1<'_>) -> PyResult<()> {
+            numpy_slice1d!(f_ref = f);
+            numpy_slice1d!(g_ref = g);
+
+            self.inner.push_batch(f_ref, g_ref)?;
             Ok(())
         }
 
-        fn reset_baseline(&mut self, f: Vec<i8>, g: Vec<i8>) -> PyResult<()> {
-            self.inner.reset_baseline(&f, &g)?;
+        fn reset_baseline(&mut self, f: PyI8NpArray1<'_>, g: PyI8NpArray1<'_>) -> PyResult<()> {
+            numpy_slice1d!(f_ref = f);
+            numpy_slice1d!(g_ref = g);
+
+            self.inner.reset_baseline(f_ref, g_ref)?;
             Ok(())
         }
 
@@ -70,10 +87,10 @@ pub(crate) mod py_api {
         fn drift_report_partial_metrics<'py>(
             &self,
             py: Python<'py>,
-            metrics: Vec<String>,
+            metrics: Vec<PyBackedStr>,
             drift_threshold: f32,
         ) -> PyDictResult<'py> {
-            let m_vec = DataBiasMetricVec::try_from(metrics.as_ref())?;
+            let m_vec = DataBiasMetricVec::try_from(metrics.as_slice())?;
             let report = self
                 .inner
                 .drift_report_partial_metrics(m_vec.as_ref(), Some(drift_threshold))?;
@@ -267,11 +284,14 @@ where
 
 #[cfg(test)]
 mod data_bias_streaming_tests {
-    use super::*;
-    use crate::data_bias::statistics as stats;
-    use crate::data_handler::{BiasSegmentationCriteria, BiasSegmentationType};
-    use crate::metrics::DataBiasMetric as M;
     use std::collections::HashMap;
+
+    use super::*;
+    use crate::{
+        data_bias::statistics as stats,
+        data_handler::{BiasSegmentationCriteria, BiasSegmentationType},
+        metrics::DataBiasMetric as M,
+    };
 
     fn test_data() -> (Vec<i32>, Vec<i32>) {
         (

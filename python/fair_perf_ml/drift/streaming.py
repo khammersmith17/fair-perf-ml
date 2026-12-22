@@ -3,15 +3,28 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 
+from fair_perf_ml._fair_perf_ml import (
+    PyStreamingCategoricalDataDriftDecay,
+    PyStreamingCategoricalDataDriftFlush,
+    PyStreamingContinuousDataDriftDecay,
+    PyStreamingContinuousDataDriftFlush,
+)
 from fair_perf_ml._internal import FloatingPointDataSlice
-
-from .._fair_perf_ml import (PyStreamingCategoricalDataDriftDecay,
-                             PyStreamingCategoricalDataDriftFlush,
-                             PyStreamingContinuousDataDriftDecay,
-                             PyStreamingContinuousDataDriftFlush)
-from .base import (DataDriftMetric, QuantileConfig, QuantileType, StringBound,
-                   _cast_to_numpy_float_arr, _cast_to_string_iterable,
-                   _map_drift_metric_type)
+from fair_perf_ml.drift.base import (
+    DataDriftMetric,
+    QuantileConfig,
+    QuantileType,
+    StringBound,
+    _cast_to_numpy_float_arr,
+    _cast_to_string_iterable,
+    _map_drift_metric_type,
+)
+from fair_perf_ml.models import (
+    CategoricalBaselineExport,
+    CategoricalRuntimeSnapshot,
+    ContinuousBaselineExport,
+    ContinuousRuntimeSnapshot,
+)
 
 
 class DataDriftStreamingBase[T, R, B](ABC):
@@ -21,20 +34,20 @@ class DataDriftStreamingBase[T, R, B](ABC):
     """
 
     @abstractmethod
-    def reset_baseline(self, new_baseline: list[T]): ...
+    def reset_baseline(self, new_baseline: Sequence[T]): ...
 
     @abstractmethod
     def update_stream(self, example: T): ...
 
     @abstractmethod
-    def update_stream_batch(self, runtime_data: list[T]): ...
+    def update_stream_batch(self, runtime_data: Sequence[T]): ...
 
     @abstractmethod
     def compute_drift(self, drift_metric: DataDriftMetric) -> float: ...
 
     @abstractmethod
     def compute_drift_multiple_criteria(
-        self, drift_metrics: list[DataDriftMetric]
+        self, drift_metrics: Sequence[DataDriftMetric]
     ) -> list[float]: ...
 
     @property
@@ -57,9 +70,9 @@ class DataDriftStreamingBase[T, R, B](ABC):
 
 
 class StreamingContinuousDataDriftFlush(
-    DataDriftStreamingBase[float, dict[str, list[float]], list[float]]
+    DataDriftStreamingBase[float, ContinuousRuntimeSnapshot, ContinuousBaselineExport]
 ):
-    __slots__ = "_inner"
+    __slots__ = ("_inner",)
 
     def __init__(
         self,
@@ -90,7 +103,7 @@ class StreamingContinuousDataDriftFlush(
         return self._inner.compute_drift(_map_drift_metric_type(drift_metric))
 
     def compute_drift_multiple_criteria(
-        self, drift_metrics: list[DataDriftMetric]
+        self, drift_metrics: Sequence[DataDriftMetric]
     ) -> list[float]:
         return self._inner.compute_drift_multiple_criteria(
             list(map(_map_drift_metric_type, drift_metrics))
@@ -104,11 +117,11 @@ class StreamingContinuousDataDriftFlush(
     def num_bins(self) -> int:
         return self._inner.n_bins
 
-    def export_snapshot(self) -> dict[str, list[float]]:
-        return self._inner.export_snapshot()
+    def export_snapshot(self) -> ContinuousRuntimeSnapshot:
+        return ContinuousRuntimeSnapshot(**self._inner.export_snapshot())
 
-    def export_baseline(self) -> list[float]:
-        return self._inner.export_baseline()
+    def export_baseline(self) -> ContinuousBaselineExport:
+        return ContinuousBaselineExport(**self._inner.export_baseline())
 
     def flush(self):
         self._inner.flush()
@@ -118,9 +131,9 @@ class StreamingContinuousDataDriftFlush(
 
 
 class StreamingContinuousDataDriftDecay(
-    DataDriftStreamingBase[float, dict[str, list[float]], list[float]]
+    DataDriftStreamingBase[float, ContinuousRuntimeSnapshot, ContinuousBaselineExport]
 ):
-    __slots__ = "_inner"
+    __slots__ = ("_inner",)
 
     def __init__(
         self,
@@ -150,7 +163,7 @@ class StreamingContinuousDataDriftDecay(
         return self._inner.compute_drift(_map_drift_metric_type(drift_metric))
 
     def compute_drift_multiple_criteria(
-        self, drift_metrics: list[DataDriftMetric]
+        self, drift_metrics: Sequence[DataDriftMetric]
     ) -> list[float]:
         return self._inner.compute_drift_multiple_criteria(
             list(map(_map_drift_metric_type, drift_metrics))
@@ -164,17 +177,19 @@ class StreamingContinuousDataDriftDecay(
     def num_bins(self) -> int:
         return self._inner.n_bins
 
-    def export_snapshot(self) -> dict[str, list[float]]:
-        return self._inner.export_snapshot()
+    def export_snapshot(self) -> ContinuousRuntimeSnapshot:
+        return ContinuousRuntimeSnapshot(**self._inner.export_snapshot())
 
-    def export_baseline(self) -> list[float]:
-        return self._inner.export_baseline()
+    def export_baseline(self) -> ContinuousBaselineExport:
+        return ContinuousBaselineExport(**self._inner.export_baseline())
 
 
 class StreamingCategoricalDataDriftFlush(
-    DataDriftStreamingBase[StringBound, dict[str, float], dict[str, float]]
+    DataDriftStreamingBase[
+        StringBound, CategoricalRuntimeSnapshot, CategoricalBaselineExport
+    ]
 ):
-    __slots__ = "_inner"
+    __slots__ = ("_inner",)
 
     def __init__(
         self,
@@ -202,7 +217,7 @@ class StreamingCategoricalDataDriftFlush(
         return self._inner.compute_drift(_map_drift_metric_type(drift_metric))
 
     def compute_drift_multiple_criteria(
-        self, drift_metrics: list[DataDriftMetric]
+        self, drift_metrics: Sequence[DataDriftMetric]
     ) -> list[float]:
         return self._inner.compute_drift_multiple_criteria(
             list(map(_map_drift_metric_type, drift_metrics))
@@ -216,11 +231,11 @@ class StreamingCategoricalDataDriftFlush(
     def num_bins(self) -> int:
         return self._inner.n_bins
 
-    def export_snapshot(self) -> dict[str, float]:
-        return self._inner.export_snapshot()
+    def export_snapshot(self) -> CategoricalRuntimeSnapshot:
+        return CategoricalRuntimeSnapshot(**self._inner.export_snapshot())
 
-    def export_baseline(self) -> dict[str, float]:
-        return self._inner.export_baseline()
+    def export_baseline(self) -> CategoricalBaselineExport:
+        return CategoricalBaselineExport(**self._inner.export_baseline())
 
     def flush(self):
         self._inner.flush()
@@ -230,9 +245,11 @@ class StreamingCategoricalDataDriftFlush(
 
 
 class StreamingCategoricalDataDriftDecay(
-    DataDriftStreamingBase[StringBound, dict[str, float], dict[str, float]]
+    DataDriftStreamingBase[
+        StringBound, CategoricalRuntimeSnapshot, CategoricalBaselineExport
+    ]
 ):
-    __slots__ = "_inner"
+    __slots__ = ("_inner",)
 
     def __init__(self, baseline_dataset: Sequence[StringBound], decay_half_life: int):
         typed_data = _cast_to_string_iterable(baseline_dataset)
@@ -253,7 +270,7 @@ class StreamingCategoricalDataDriftDecay(
         return self._inner.compute_drift(_map_drift_metric_type(drift_metric))
 
     def compute_drift_multiple_criteria(
-        self, drift_metrics: list[DataDriftMetric]
+        self, drift_metrics: Sequence[DataDriftMetric]
     ) -> list[float]:
         return self._inner.compute_drift_multiple_criteria(
             list(map(_map_drift_metric_type, drift_metrics))
@@ -267,8 +284,8 @@ class StreamingCategoricalDataDriftDecay(
     def num_bins(self) -> int:
         return self._inner.n_bins
 
-    def export_snapshot(self) -> dict[str, float]:
-        return self._inner.export_snapshot()
+    def export_snapshot(self) -> CategoricalRuntimeSnapshot:
+        return CategoricalRuntimeSnapshot(**self._inner.export_snapshot())
 
-    def export_baseline(self) -> dict:
-        return self._inner.export_baseline()
+    def export_baseline(self) -> CategoricalBaselineExport:
+        return CategoricalBaselineExport(**self._inner.export_baseline())

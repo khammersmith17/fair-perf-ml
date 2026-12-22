@@ -1,21 +1,28 @@
 #[cfg(feature = "python")]
 pub(crate) mod py_api {
-    use crate::data_handler::py_types_handler::{
-        apply_label, label_python_bias_explicit_seg, report_to_py_dict, PyDictResult,
-    };
-    use crate::metrics::{ModelBiasMetric, ModelBiasMetricVec, FULL_MODEL_BIAS_METRICS};
-    use crate::model_bias::core::post_training_bias;
-    use crate::model_bias::DiscretePostTraining;
-    use crate::reporting::DriftReport;
-    use crate::runtime::ModelBiasRuntime;
+    use std::collections::HashMap;
+
     use numpy::PyUntypedArray;
     use pyo3::{
         prelude::*,
+        pybacked::PyBackedStr,
         types::{IntoPyDict, PyDict},
         Bound, PyResult, Python,
     };
-    use std::collections::HashMap;
 
+    use crate::{
+        data_handler::py_types_handler::{
+            apply_label, label_python_bias_explicit_seg, report_to_py_dict, PyDictResult,
+        },
+        metrics::{ModelBiasMetric, ModelBiasMetricVec, FULL_MODEL_BIAS_METRICS},
+        model_bias::{core::post_training_bias, DiscretePostTraining},
+        reporting::DriftReport,
+        runtime::ModelBiasRuntime,
+    };
+
+    // Allowing the large number of arguments given this crosses FFI boundary and given the
+    // complexity of the task.
+    #[allow(clippy::too_many_arguments)]
     #[pyfunction]
     #[pyo3(signature = (
         feature_array,
@@ -36,15 +43,15 @@ pub(crate) mod py_api {
         feature_array: &Bound<'py, PyUntypedArray>,
         feat_segmentation_threshold: Option<f64>,
         feat_segmentation_label: Option<String>,
-        feat_threshold_type: Option<String>,
+        feat_threshold_type: Option<PyBackedStr>,
         ground_truth_array: &Bound<'py, PyUntypedArray>,
         gt_segmentation_threshold: Option<f64>,
         gt_segmentation_label: Option<String>,
-        gt_threshold_type: Option<String>,
+        gt_threshold_type: Option<PyBackedStr>,
         prediction_array: &Bound<'py, PyUntypedArray>,
         pred_segmentation_threshold: Option<f64>,
         pred_segmentation_label: Option<String>,
-        pred_threshold_type: Option<String>,
+        pred_threshold_type: Option<PyBackedStr>,
     ) -> PyDictResult<'py> {
         let labeled_feat = label_python_bias_explicit_seg(
             feature_array,
@@ -81,7 +88,7 @@ pub(crate) mod py_api {
         py: Python<'py>,
         baseline: HashMap<String, f32>,
         latest: HashMap<String, f32>,
-        metrics: Vec<String>,
+        metrics: Vec<PyBackedStr>,
         threshold: f32,
     ) -> PyDictResult<'py> {
         let metrics = ModelBiasMetricVec::try_from(metrics.as_slice())?;
@@ -138,91 +145,5 @@ pub(crate) mod py_api {
 
         let py_dict = report_to_py_dict(py, analysis_res?);
         Ok(py_dict)
-    }
-}
-
-#[cfg(feature = "python")]
-pub(crate) mod py_streaming_api {
-    use crate::data_handler::{
-        py_types_handler::{report_to_py_dict, PyDictResult},
-        BiasSegmentationCriteria, BiasSegmentationType,
-    };
-    use crate::metrics::ModelBiasMetricVec;
-    use crate::model_bias::streaming::StreamingModelBias;
-    use pyo3::prelude::*;
-    use pyo3::types::IntoPyDict;
-
-    #[pyclass]
-    pub(crate) struct PyModelBiasStreaming {
-        inner: StreamingModelBias<i8, i8, i8>,
-    }
-
-    // class segmentation will happen in python layer
-    // and as such, not exposing the method to update seg criteria
-    #[pymethods]
-    impl PyModelBiasStreaming {
-        #[new]
-        fn new(
-            features: Vec<i8>,
-            predictions: Vec<i8>,
-            ground_truth: Vec<i8>,
-        ) -> PyResult<PyModelBiasStreaming> {
-            let inner = StreamingModelBias::new(
-                &features,
-                BiasSegmentationCriteria::new(1_i8, BiasSegmentationType::Label),
-                &predictions,
-                BiasSegmentationCriteria::new(1_i8, BiasSegmentationType::Label),
-                &ground_truth,
-                BiasSegmentationCriteria::new(1_i8, BiasSegmentationType::Label),
-            )?;
-
-            Ok(PyModelBiasStreaming { inner })
-        }
-
-        fn push(&mut self, feature: i8, pred: i8, gt: i8) {
-            self.inner.push(&feature, &pred, &gt);
-        }
-
-        fn push_batch(&mut self, feature: Vec<i8>, pred: Vec<i8>, gt: Vec<i8>) -> PyResult<()> {
-            self.inner.push_batch(&feature, &pred, &gt)?;
-            Ok(())
-        }
-
-        fn flush(&mut self) {
-            self.inner.flush()
-        }
-
-        fn reset_baseline(&mut self, feature: Vec<i8>, pred: Vec<i8>, gt: Vec<i8>) -> PyResult<()> {
-            self.inner.reset_baseline(&feature, &pred, &gt)?;
-            Ok(())
-        }
-        fn drift_snapshot<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
-            let report = self.inner.drift_snapshot()?;
-            Ok(report_to_py_dict(py, report))
-        }
-
-        fn drift_report<'py>(&self, py: Python<'py>, drift_threshold: f32) -> PyDictResult<'py> {
-            let report = self.inner.drift_report(Some(drift_threshold))?;
-            report.into_py_dict(py)
-        }
-
-        fn drift_report_partial_metrics<'py>(
-            &self,
-            py: Python<'py>,
-            metrics: Vec<String>,
-            drift_threshold: f32,
-        ) -> PyDictResult<'py> {
-            let m_vec = ModelBiasMetricVec::try_from(metrics.as_ref())?;
-            let report = self
-                .inner
-                .drift_report_partial_metrics(m_vec.as_ref(), Some(drift_threshold))?;
-            report.into_py_dict(py)
-        }
-
-        fn performance_snapshot<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
-            let report = self.inner.performance_snapshot()?;
-
-            Ok(report_to_py_dict(py, report))
-        }
     }
 }

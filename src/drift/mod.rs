@@ -10,11 +10,13 @@ pub mod distribution;
 pub mod drift_metrics;
 #[cfg(feature = "python")]
 pub(crate) mod python_impl;
-use crate::errors::DriftError;
+use std::{borrow::Borrow, hash::Hash};
+
 use data_drift::{CategoricalDataDrift, ContinuousDataDrift};
 use distribution::QuantileType;
 use drift_metrics::DataDriftType;
-use std::hash::Hash;
+
+use crate::errors::DriftError;
 
 const DEFAULT_STREAM_FLUSH_CADENCE: u64 = 3600 * 24;
 const DEFAULT_MAX_STREAM_SIZE: u64 = 1_000_000_u64;
@@ -40,11 +42,17 @@ pub fn compute_drift_continuous_distribution(
 /// Computes drift between a categorical baseline distribution and a candidate distribution.
 /// Labels must implement `Hash + Ord + Clone`. Unseen labels in `candidate_distribution` are
 /// bucketed into an overflow category. Returns one score per requested `drift_metrics` entry.
-pub fn compute_drift_categorical_distribution<T: Hash + Ord + Clone>(
-    baseline_distribution: &[T],
-    candidate_distribution: &[T],
+pub fn compute_drift_categorical_distribution<'a, T, Q, I>(
+    baseline_distribution: I,
+    candidate_distribution: I,
     drift_metrics: &[DataDriftType],
-) -> Result<Vec<f64>, DriftError> {
+) -> Result<Vec<f64>, DriftError>
+where
+    T: Borrow<Q> + Hash + Ord + Clone,
+    Q: Hash + Ord + ?Sized + ToOwned<Owned = T> + 'a,
+    I: IntoIterator<Item = &'a Q>,
+    I::IntoIter: ExactSizeIterator,
+{
     let mut drift_container = CategoricalDataDrift::new(baseline_distribution)?;
     let drift_res =
         drift_container.compute_drift_multiple_criteria(candidate_distribution, drift_metrics)?;
@@ -127,8 +135,7 @@ mod tests {
         let candidate = [1.0, 2.0];
         let metrics = [DataDriftType::PopulationStabilityIndex];
 
-        let result =
-            compute_drift_continuous_distribution(baseline, &candidate, &metrics, None);
+        let result = compute_drift_continuous_distribution(baseline, &candidate, &metrics, None);
 
         assert!(result.is_err());
     }

@@ -7,12 +7,18 @@ public sub-packages (``fair_perf_ml.data_bias``, ``fair_perf_ml.model_bias``,
 module directly.
 """
 
-from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypedDict
 
+import numpy as np
 from numpy.typing import NDArray
-from fair_perf_ml.models import LinearRegressionReport, LogisticRegressionReport, BinaryClassificationReport, DriftReport
+
+from fair_perf_ml.models import (
+    BinaryClassificationReport,
+    DriftReport,
+    LinearRegressionReport,
+    LogisticRegressionReport,
+)
 
 # ---------------------------------------------------------------------------
 # Return-type aliases
@@ -21,18 +27,37 @@ from fair_perf_ml.models import LinearRegressionReport, LogisticRegressionReport
 # ---------------------------------------------------------------------------
 
 # {"metric_name": value, ...}
-_AnalysisReport = dict[str, float]
+type _AnalysisReport = dict[str, float]
 
 # {"metric_name": delta, ...}
-_DriftSnapshot = dict[str, float]
+type _DriftSnapshot = dict[str, float]
 
 # {"metric_name": value, ...}
-_PerformanceSnapshot = dict[str, float]
+type _PerformanceSnapshot = dict[str, float]
+
+# Drift export payloads. Keys match the fields of the same-named models in
+# ``fair_perf_ml.models``, which the Python wrappers construct from them.
+class _ContinuousBaselineExport(TypedDict):
+    bin_edges: NDArray[np.float64]
+    bins: NDArray[np.float64]
+
+class _CategoricalBaselineExport(TypedDict):
+    bins: dict[str, float]
+
+class _ContinuousRuntimeSnapshot(TypedDict):
+    bin_edges: NDArray[np.float64]
+    baseline_bins: NDArray[np.float64]
+    stream_bins: NDArray[np.float64]
+    total_samples: float
+
+class _CategoricalRuntimeSnapshot(TypedDict):
+    bins: dict[str, float]
+    unseen: float
+    total_samples: float
 
 # ============================================================================
 # Data bias
 # ============================================================================
-
 
 def py_data_bias_analyzer(
     feature_array: NDArray,
@@ -47,8 +72,6 @@ def py_data_bias_analyzer(
 
     Returns a dict mapping each data bias metric name to its computed value.
     """
-    ...
-
 
 def py_data_bias_analyzer_explicit_seg(
     feature_array: NDArray,
@@ -67,8 +90,6 @@ def py_data_bias_analyzer_explicit_seg(
 
     Returns a dict mapping each data bias metric name to its computed value.
     """
-    ...
-
 
 def py_data_bias_runtime_check(
     baseline: _AnalysisReport,
@@ -81,8 +102,6 @@ def py_data_bias_runtime_check(
 
     Returns a drift report indicating which metrics exceeded ``threshold``.
     """
-    ...
-
 
 def py_data_bias_partial_check(
     baseline: _AnalysisReport,
@@ -97,13 +116,10 @@ def py_data_bias_partial_check(
     Returns a drift report indicating which of the requested metrics exceeded
     ``threshold``.
     """
-    ...
-
 
 # ============================================================================
 # Model bias
 # ============================================================================
-
 
 def py_model_bias_analyzer(
     feature_array: NDArray,
@@ -120,8 +136,6 @@ def py_model_bias_analyzer(
 
     Returns a dict mapping each model bias metric name to its computed value.
     """
-    ...
-
 
 def py_model_bias_analyzer_explicit_seg(
     feature_array: NDArray,
@@ -143,8 +157,6 @@ def py_model_bias_analyzer_explicit_seg(
 
     Returns a dict mapping each model bias metric name to its computed value.
     """
-    ...
-
 
 def py_model_bias_runtime_check(
     baseline: _AnalysisReport,
@@ -157,8 +169,6 @@ def py_model_bias_runtime_check(
 
     Returns a drift report indicating which metrics exceeded ``threshold``.
     """
-    ...
-
 
 def py_model_bias_partial_check(
     baseline: _AnalysisReport,
@@ -173,13 +183,10 @@ def py_model_bias_partial_check(
     Returns a drift report indicating which of the requested metrics exceeded
     ``threshold``.
     """
-    ...
-
 
 # ============================================================================
 # Model performance
 # ============================================================================
-
 
 def py_model_perf_linear_regression(
     y_true_src: NDArray,
@@ -192,8 +199,6 @@ def py_model_perf_linear_regression(
 
     Returns a dict of metric name → value for all linear regression metrics.
     """
-    ...
-
 
 def py_model_perf_classification(
     y_true_src: NDArray,
@@ -205,8 +210,6 @@ def py_model_perf_classification(
     Returns a dict of metric name → value for all binary classification
     metrics.
     """
-    ...
-
 
 def py_model_perf_logistic_regression(
     y_true_src: NDArray,
@@ -219,8 +222,6 @@ def py_model_perf_logistic_regression(
 
     Returns a dict of metric name → value for all logistic regression metrics.
     """
-    ...
-
 
 def py_model_perf_lin_reg_rt_full(
     baseline: dict[str, float],
@@ -233,8 +234,6 @@ def py_model_perf_lin_reg_rt_full(
 
     Returns a drift report indicating which metrics exceeded ``threshold``.
     """
-    ...
-
 
 def py_model_perf_lin_reg_rt_partial(
     baseline: dict[str, float],
@@ -249,8 +248,6 @@ def py_model_perf_lin_reg_rt_partial(
     Returns a drift report indicating which of the requested metrics exceeded
     ``threshold``.
     """
-    ...
-
 
 def py_model_perf_log_reg_rt_full(
     baseline: dict[str, float],
@@ -263,8 +260,6 @@ def py_model_perf_log_reg_rt_full(
 
     Returns a drift report indicating which metrics exceeded ``threshold``.
     """
-    ...
-
 
 def py_model_perf_log_reg_rt_partial(
     baseline: dict[str, float],
@@ -279,8 +274,6 @@ def py_model_perf_log_reg_rt_partial(
     Returns a drift report indicating which of the requested metrics exceeded
     ``threshold``.
     """
-    ...
-
 
 def py_model_perf_class_rt_full(
     baseline: dict[str, float],
@@ -293,8 +286,6 @@ def py_model_perf_class_rt_full(
 
     Returns a drift report indicating which metrics exceeded ``threshold``.
     """
-    ...
-
 
 def py_model_perf_class_rt_partial(
     baseline: dict[str, float],
@@ -309,15 +300,12 @@ def py_model_perf_class_rt_partial(
     Returns a drift report indicating which of the requested metrics exceeded
     ``threshold``.
     """
-    ...
-
 
 # ============================================================================
 # Data drift — batch / discrete
 # ============================================================================
 
-
-def py_compute_drift_continuous_distribtuion(
+def py_compute_drift_continuous_distribution(
     baseline: NDArray,
     candidate: NDArray,
     drift_metrics: list[str],
@@ -336,10 +324,8 @@ def py_compute_drift_continuous_distribtuion(
     Note: the function name contains a deliberate typo (``distribtuion``) that
     mirrors the Rust export name.
     """
-    ...
 
-
-def py_compute_drift_categorical_distribtuion(
+def py_compute_drift_categorical_distribution(
     baseline: list[str],
     candidate: list[str],
     drift_metrics: list[str],
@@ -357,8 +343,6 @@ def py_compute_drift_categorical_distribtuion(
     Note: the function name contains a deliberate typo (``distribtuion``) that
     mirrors the Rust export name.
     """
-    ...
-
 
 class PyContinuousDataDrift:
     """
@@ -383,11 +367,9 @@ class PyContinuousDataDrift:
                 ``"Scott"``, ``"Sturges"``, or ``None`` (defaults to
                 FreedmanDiaconis).
         """
-        ...
 
     def reset_baseline(self, new_baseline: NDArray) -> None:
         """Replace the baseline, recomputing the histogram from scratch."""
-        ...
 
     def compute_drift(self, runtime_data: NDArray, drift_metric: str) -> float:
         """
@@ -397,7 +379,6 @@ class PyContinuousDataDrift:
         ``"PopulationStabilityIndex"``, ``"WassersteinDistance"``,
         ``"KullbackLeibler"``.
         """
-        ...
 
     def compute_drift_mutliple_criteria(
         self, runtime_data: NDArray, drift_metrics: list[str]
@@ -410,21 +391,17 @@ class PyContinuousDataDrift:
         Note: the method name contains a deliberate typo (``mutliple``) that
         mirrors the Rust export name.
         """
-        ...
 
-    def export_baseline(self) -> list[float]:
+    def export_baseline(self) -> _ContinuousBaselineExport:
         """
-        Export the baseline as a normalised probability distribution.
+        Export the baseline histogram bin edges and normalised distribution.
 
-        Returns a list of floats (one per bin) that sum to 1.0.
+        The ``bins`` proportions (one entry per bin) sum to 1.0.
         """
-        ...
 
     @property
     def num_bins(self) -> int:
         """Number of histogram bins derived from the baseline dataset."""
-        ...
-
 
 class PyCategoricalDataDrift:
     """
@@ -441,11 +418,9 @@ class PyCategoricalDataDrift:
         Args:
             baseline_data: List of category label strings.
         """
-        ...
 
     def reset_baseline(self, new_baseline: list[str]) -> None:
         """Replace the baseline, recomputing the label frequency map."""
-        ...
 
     def compute_drift(self, runtime_data: list[str], drift_metric: str) -> float:
         """
@@ -455,7 +430,6 @@ class PyCategoricalDataDrift:
         ``"PopulationStabilityIndex"``, ``"WassersteinDistance"``,
         ``"KullbackLeibler"``.
         """
-        ...
 
     def compute_drift_mutliple_criteria(
         self, runtime_data: list[str], drift_metrics: list[str]
@@ -468,27 +442,22 @@ class PyCategoricalDataDrift:
         Note: the method name contains a deliberate typo (``mutliple``) that
         mirrors the Rust export name.
         """
-        ...
 
-    def export_baseline(self) -> dict[str, float]:
+    def export_baseline(self) -> _CategoricalBaselineExport:
         """
         Export the baseline as a normalised label frequency map.
 
-        Returns a dict mapping each label to its fraction of the baseline
+        ``bins`` maps each baseline label to its fraction of the baseline
         dataset.  Values sum to 1.0.
         """
-        ...
 
     @property
     def num_bins(self) -> int:
         """Number of distinct category bins in the baseline dataset."""
-        ...
-
 
 # ============================================================================
 # Data drift — streaming
 # ============================================================================
-
 
 class PyStreamingContinuousDataDriftFlush:
     """
@@ -521,26 +490,21 @@ class PyStreamingContinuousDataDriftFlush:
             flush_cadence: Flush after this many seconds since the last flush.
                 ``None`` uses the library default (86 400 s / 24 h).
         """
-        ...
 
     def reset_baseline(self, new_baseline: NDArray) -> None:
         """Replace the baseline, recomputing the histogram from scratch."""
-        ...
 
     def update_stream(self, example: float) -> None:
         """Accumulate a single runtime example into the stream."""
-        ...
 
     def update_stream_batch(self, runtime_data: NDArray) -> None:
         """Accumulate a batch of runtime examples into the stream."""
-        ...
 
     def compute_drift(self, drift_metric: str) -> float:
         """
         Compute a single drift score between the accumulated runtime data and
         the baseline.
         """
-        ...
 
     def compute_drift_multiple_criteria(self, drift_metrics: list[str]) -> list[float]:
         """
@@ -548,39 +512,32 @@ class PyStreamingContinuousDataDriftFlush:
 
         Returns one score per metric in the same order as ``drift_metrics``.
         """
-        ...
 
     @property
     def total_samples(self) -> int:
         """Total number of runtime examples accumulated since the last flush."""
-        ...
 
     @property
     def n_bins(self) -> int:
         """Number of histogram bins derived from the baseline dataset."""
-        ...
 
-    def export_snapshot(self) -> dict[str, list[float]]:
+    def export_snapshot(self) -> _ContinuousRuntimeSnapshot:
         """
-        Export a point-in-time snapshot of the runtime distribution.
+        Export a point-in-time snapshot of the runtime distribution: bin edges,
+        baseline and stream proportions, and the stream sample count.
 
-        Returns a dict mapping bin labels to per-bin sample counts.
+        Raises if no runtime data has been accumulated.
         """
-        ...
 
-    def export_baseline(self) -> list[float]:
-        """Export the baseline histogram as a plain dict."""
-        ...
+    def export_baseline(self) -> _ContinuousBaselineExport:
+        """Export the baseline histogram bin edges and proportions."""
 
     def flush(self) -> None:
         """Discard all accumulated runtime data.  The baseline is preserved."""
-        ...
 
     @property
     def last_flush(self) -> int:
         """Unix timestamp (seconds) of the most recent flush."""
-        ...
-
 
 class PyStreamingContinuousDataDriftDecay:
     """
@@ -608,26 +565,21 @@ class PyStreamingContinuousDataDriftDecay:
             decay_half_life: Number of examples after which an observation's
                 weight is halved.  ``None`` uses the library default.
         """
-        ...
 
     def reset_baseline(self, new_baseline: NDArray) -> None:
         """Replace the baseline, recomputing the histogram from scratch."""
-        ...
 
     def update_stream(self, example: float) -> None:
         """Accumulate a single runtime example into the stream."""
-        ...
 
     def update_stream_batch(self, runtime_data: NDArray) -> None:
         """Accumulate a batch of runtime examples into the stream."""
-        ...
 
     def compute_drift(self, drift_metric: str) -> float:
         """
         Compute a single drift score between the accumulated (decayed) runtime
         data and the baseline.
         """
-        ...
 
     def compute_drift_multiple_criteria(self, drift_metrics: list[str]) -> list[float]:
         """
@@ -635,30 +587,25 @@ class PyStreamingContinuousDataDriftDecay:
 
         Returns one score per metric in the same order as ``drift_metrics``.
         """
-        ...
 
     @property
     def total_samples(self) -> int:
         """Total number of runtime examples accumulated."""
-        ...
 
     @property
     def n_bins(self) -> int:
         """Number of histogram bins derived from the baseline dataset."""
-        ...
 
-    def export_snapshot(self) -> dict[str, list[float]]:
+    def export_snapshot(self) -> _ContinuousRuntimeSnapshot:
         """
-        Export a point-in-time snapshot of the decayed runtime distribution.
+        Export a point-in-time snapshot of the decayed runtime distribution: bin
+        edges, baseline and stream proportions, and the effective sample count.
 
-        Returns a dict mapping bin labels to per-bin effective weights.
+        Raises if no runtime data has been accumulated.
         """
-        ...
 
-    def export_baseline(self) -> list[float]:
-        """Export the baseline histogram as a plain dict."""
-        ...
-
+    def export_baseline(self) -> _ContinuousBaselineExport:
+        """Export the baseline histogram bin edges and proportions."""
 
 class PyStreamingCategoricalDataDriftFlush:
     """
@@ -687,26 +634,21 @@ class PyStreamingCategoricalDataDriftFlush:
             flush_cadence: Flush after this many seconds since the last flush.
                 ``None`` uses the library default (86 400 s / 24 h).
         """
-        ...
 
     def reset_baseline(self, new_baseline: list[str]) -> None:
         """Replace the baseline, recomputing the label frequency map."""
-        ...
 
     def update_stream(self, example: str) -> None:
         """Accumulate a single runtime example into the stream."""
-        ...
 
     def update_stream_batch(self, runtime_data: list[str]) -> None:
         """Accumulate a batch of runtime examples into the stream."""
-        ...
 
     def compute_drift(self, drift_metric: str) -> float:
         """
         Compute a single drift score between the accumulated runtime data and
         the baseline.
         """
-        ...
 
     def compute_drift_multiple_criteria(self, drift_metrics: list[str]) -> list[float]:
         """
@@ -714,40 +656,33 @@ class PyStreamingCategoricalDataDriftFlush:
 
         Returns one score per metric in the same order as ``drift_metrics``.
         """
-        ...
 
     @property
     def total_samples(self) -> int:
         """Total number of runtime examples accumulated since the last flush."""
-        ...
 
     @property
     def n_bins(self) -> int:
         """Number of distinct category bins in the baseline dataset."""
-        ...
 
-    def export_snapshot(self) -> dict[str, float]:
+    def export_snapshot(self) -> _CategoricalRuntimeSnapshot:
         """
-        Export a point-in-time snapshot of the runtime label distribution.
+        Export a point-in-time snapshot of the runtime label distribution since
+        the last flush: per-label proportions, the ``unseen`` label share, and
+        the stream sample count.
 
-        Returns a dict mapping each label to its accumulated count since the
-        last flush.
+        Raises if no runtime data has been accumulated.
         """
-        ...
 
-    def export_baseline(self) -> dict:
-        """Export the baseline label frequency map as a plain dict."""
-        ...
+    def export_baseline(self) -> _CategoricalBaselineExport:
+        """Export the baseline label frequency map."""
 
     def flush(self) -> None:
         """Discard all accumulated runtime data.  The baseline is preserved."""
-        ...
 
     @property
     def last_flush(self) -> int:
         """Unix timestamp (seconds) of the most recent flush."""
-        ...
-
 
 class PyStreamingCategoricalDataDriftDecay:
     """
@@ -771,26 +706,21 @@ class PyStreamingCategoricalDataDriftDecay:
             decay_half_life: Number of examples after which an observation's
                 weight is halved.  ``None`` uses the library default.
         """
-        ...
 
     def reset_baseline(self, new_baseline: list[str]) -> None:
         """Replace the baseline, recomputing the label frequency map."""
-        ...
 
     def update_stream(self, example: str) -> None:
         """Accumulate a single runtime example into the stream."""
-        ...
 
     def update_stream_batch(self, runtime_data: list[str]) -> None:
         """Accumulate a batch of runtime examples into the stream."""
-        ...
 
     def compute_drift(self, drift_metric: str) -> float:
         """
         Compute a single drift score between the accumulated (decayed) runtime
         data and the baseline.
         """
-        ...
 
     def compute_drift_multiple_criteria(self, drift_metrics: list[str]) -> list[float]:
         """
@@ -798,36 +728,30 @@ class PyStreamingCategoricalDataDriftDecay:
 
         Returns one score per metric in the same order as ``drift_metrics``.
         """
-        ...
 
     @property
     def total_samples(self) -> int:
         """Total number of runtime examples accumulated."""
-        ...
 
     @property
     def n_bins(self) -> int:
         """Number of distinct category bins in the baseline dataset."""
-        ...
 
-    def export_snapshot(self) -> dict[str, float]:
+    def export_snapshot(self) -> _CategoricalRuntimeSnapshot:
         """
         Export a point-in-time snapshot of the decayed runtime label
-        distribution.
+        distribution: per-label proportions, the ``unseen`` label share, and the
+        effective sample count.
 
-        Returns a dict mapping each label to its effective accumulated weight.
+        Raises if no runtime data has been accumulated.
         """
-        ...
 
-    def export_baseline(self) -> dict:
-        """Export the baseline label frequency map as a plain dict."""
-        ...
-
+    def export_baseline(self) -> _CategoricalBaselineExport:
+        """Export the baseline label frequency map."""
 
 # ============================================================================
 # Bias streaming
 # ============================================================================
-
 
 class PyDataBiasStreaming:
     """
@@ -835,13 +759,13 @@ class PyDataBiasStreaming:
 
     The Python layer handles segmentation (converting raw feature/ground-truth
     values to 0/1 labels) before passing data into this class.  All arrays
-    passed here must already be integer-labelled.
+    passed here must already be integer-labelled, contiguous int8 numpy arrays.
     """
 
     def __init__(
         self,
-        labeled_features: list[int],
-        labeled_ground_truth: list[int],
+        labeled_features: NDArray[np.int8],
+        labeled_ground_truth: NDArray[np.int8],
     ) -> None:
         """
         Construct with a labelled baseline dataset.
@@ -851,27 +775,26 @@ class PyDataBiasStreaming:
                 1 = advantaged).
             labeled_ground_truth: Pre-labelled ground truth values (0/1).
         """
-        ...
 
     def push(self, feature_label: int, ground_truth_label: int) -> None:
         """Accumulate a single pre-labelled example into the stream."""
-        ...
 
     def push_batch(
-        self, labeled_features: list[int], labeled_ground_truth: list[int]
+        self,
+        labeled_features: NDArray[np.int8],
+        labeled_ground_truth: NDArray[np.int8],
     ) -> None:
         """Accumulate a batch of pre-labelled examples into the stream."""
-        ...
 
     def reset_baseline(
-        self, labeled_features: list[int], labeled_ground_truth: list[int]
+        self,
+        labeled_features: NDArray[np.int8],
+        labeled_ground_truth: NDArray[np.int8],
     ) -> None:
         """Replace the baseline with a new pre-labelled dataset."""
-        ...
 
     def flush(self) -> None:
         """Discard all accumulated runtime data.  The baseline is preserved."""
-        ...
 
     def performance_snapshot(self) -> _PerformanceSnapshot:
         """
@@ -880,7 +803,6 @@ class PyDataBiasStreaming:
 
         Raises if no runtime data has been accumulated.
         """
-        ...
 
     def drift_snapshot(self) -> _DriftSnapshot:
         """
@@ -889,7 +811,6 @@ class PyDataBiasStreaming:
 
         Raises if no runtime data has been accumulated.
         """
-        ...
 
     def drift_report(self, threshold: float | None = 0.10) -> DriftReport:
         """
@@ -898,7 +819,6 @@ class PyDataBiasStreaming:
 
         Raises if no runtime data has been accumulated.
         """
-        ...
 
     def drift_report_partial_metrics(
         self, metrics: list[str], threshold: float | None = 0.10
@@ -907,22 +827,21 @@ class PyDataBiasStreaming:
         Same as ``drift_report`` but scoped to the provided subset of metric
         name strings.
         """
-        ...
-
 
 class PyModelBiasStreaming:
     """
     Stateful streaming monitor for post-training model bias metrics.
 
     The Python layer handles segmentation before passing data into this class.
-    All arrays passed here must already be integer-labelled.
+    All arrays passed here must already be integer-labelled, contiguous int8
+    numpy arrays.
     """
 
     def __init__(
         self,
-        labeled_features: list[int],
-        labeled_predictions: list[int],
-        labeled_ground_truth: list[int],
+        labeled_features: NDArray[np.int8],
+        labeled_predictions: NDArray[np.int8],
+        labeled_ground_truth: NDArray[np.int8],
     ) -> None:
         """
         Construct with a labelled baseline dataset.
@@ -932,35 +851,30 @@ class PyModelBiasStreaming:
             labeled_predictions: Pre-labelled prediction values (0/1).
             labeled_ground_truth: Pre-labelled ground truth values (0/1).
         """
-        ...
 
     def push(
         self, feature_label: int, prediction_label: int, ground_truth_label: int
     ) -> None:
         """Accumulate a single pre-labelled example into the stream."""
-        ...
 
     def push_batch(
         self,
-        labeled_features: list[int],
-        labeled_predictions: list[int],
-        labeled_ground_truth: list[int],
+        labeled_features: NDArray[np.int8],
+        labeled_predictions: NDArray[np.int8],
+        labeled_ground_truth: NDArray[np.int8],
     ) -> None:
         """Accumulate a batch of pre-labelled examples into the stream."""
-        ...
 
     def reset_baseline(
         self,
-        labeled_features: list[int],
-        labeled_predictions: list[int],
-        labeled_ground_truth: list[int],
+        labeled_features: NDArray[np.int8],
+        labeled_predictions: NDArray[np.int8],
+        labeled_ground_truth: NDArray[np.int8],
     ) -> None:
         """Replace the baseline with a new pre-labelled dataset."""
-        ...
 
     def flush(self) -> None:
         """Discard all accumulated runtime data.  The baseline is preserved."""
-        ...
 
     def performance_snapshot(self) -> _PerformanceSnapshot:
         """
@@ -969,7 +883,6 @@ class PyModelBiasStreaming:
 
         Raises if no runtime data has been accumulated.
         """
-        ...
 
     def drift_snapshot(self) -> _DriftSnapshot:
         """
@@ -978,7 +891,6 @@ class PyModelBiasStreaming:
 
         Raises if no runtime data has been accumulated.
         """
-        ...
 
     def drift_report(self, threshold: float | None = 0.10) -> DriftReport:
         """
@@ -987,7 +899,6 @@ class PyModelBiasStreaming:
 
         Raises if no runtime data has been accumulated.
         """
-        ...
 
     def drift_report_partial_metrics(
         self, metrics: list[str], threshold: float | None = 0.10
@@ -996,13 +907,10 @@ class PyModelBiasStreaming:
         Same as ``drift_report`` but scoped to the provided subset of metric
         name strings.
         """
-        ...
-
 
 # ============================================================================
 # Model performance streaming
 # ============================================================================
-
 
 class PyBinaryClassificationStreaming:
     """
@@ -1010,13 +918,13 @@ class PyBinaryClassificationStreaming:
 
     The Python layer applies the positive-class label before passing data into
     this class.  All arrays passed here must already be integer-labelled
-    (0 = negative, 1 = positive).
+    (0 = negative, 1 = positive), contiguous int32 numpy arrays.
     """
 
     def __init__(
         self,
-        labeled_y_true: list[int],
-        labeled_y_pred: list[int],
+        labeled_y_true: NDArray[np.int32],
+        labeled_y_pred: NDArray[np.int32],
     ) -> None:
         """
         Construct with a labelled baseline dataset.
@@ -1025,27 +933,22 @@ class PyBinaryClassificationStreaming:
             labeled_y_true: Pre-labelled ground truth values (0/1).
             labeled_y_pred: Pre-labelled prediction values (0/1).
         """
-        ...
 
     def push(self, y_true: int, y_pred: int) -> None:
         """Accumulate a single pre-labelled example into the stream."""
-        ...
 
     def push_batch(
-        self, labeled_y_true: list[int], labeled_y_pred: list[int]
+        self, labeled_y_true: NDArray[np.int32], labeled_y_pred: NDArray[np.int32]
     ) -> None:
         """Accumulate a batch of pre-labelled examples into the stream."""
-        ...
 
     def reset_baseline(
-        self, labeled_y_true: list[int], labeled_y_pred: list[int]
+        self, labeled_y_true: NDArray[np.int32], labeled_y_pred: NDArray[np.int32]
     ) -> None:
         """Replace the baseline with a new pre-labelled dataset."""
-        ...
 
     def flush(self) -> None:
         """Discard all accumulated runtime data.  The baseline is preserved."""
-        ...
 
     def performance_snapshot(self) -> _PerformanceSnapshot:
         """
@@ -1054,7 +957,6 @@ class PyBinaryClassificationStreaming:
 
         Raises if no runtime data has been accumulated.
         """
-        ...
 
     def drift_snapshot(self) -> _DriftSnapshot:
         """
@@ -1063,7 +965,6 @@ class PyBinaryClassificationStreaming:
 
         Raises if no runtime data has been accumulated.
         """
-        ...
 
     def drift_report(self, drift_threshold: float) -> DriftReport:
         """
@@ -1073,7 +974,6 @@ class PyBinaryClassificationStreaming:
 
         Raises if no runtime data has been accumulated.
         """
-        ...
 
     def drift_report_partial_metrics(
         self, metrics: list[str], drift_threshold: float
@@ -1082,15 +982,15 @@ class PyBinaryClassificationStreaming:
         Same as ``drift_report`` but scoped to the provided subset of metric
         name strings.
         """
-        ...
-
 
 class PyLinearRegressionStreaming:
     """
     Stateful streaming monitor for linear regression model performance.
     """
 
-    def __init__(self, y_true: NDArray, y_pred: NDArray) -> None:
+    def __init__(
+        self, y_true: NDArray[np.float32], y_pred: NDArray[np.float32]
+    ) -> None:
         """
         Construct with a baseline dataset.
 
@@ -1098,23 +998,22 @@ class PyLinearRegressionStreaming:
             y_true: Numpy array of float ground truth values.
             y_pred: Numpy array of float predicted values.
         """
-        ...
 
     def push(self, y_true: float, y_pred: float) -> None:
         """Accumulate a single example into the stream."""
-        ...
 
-    def push_batch(self, y_true: NDArray, y_pred: NDArray) -> None:
+    def push_batch(
+        self, y_true: NDArray[np.float32], y_pred: NDArray[np.float32]
+    ) -> None:
         """Accumulate a batch of examples into the stream."""
-        ...
 
-    def reset_baseline(self, y_true: NDArray, y_pred: NDArray) -> None:
+    def reset_baseline(
+        self, y_true: NDArray[np.float32], y_pred: NDArray[np.float32]
+    ) -> None:
         """Replace the baseline with a new dataset."""
-        ...
 
     def flush(self) -> None:
         """Discard all accumulated runtime data.  The baseline is preserved."""
-        ...
 
     def performance_snapshot(self) -> _PerformanceSnapshot:
         """
@@ -1123,7 +1022,6 @@ class PyLinearRegressionStreaming:
 
         Raises if no runtime data has been accumulated.
         """
-        ...
 
     def drift_snapshot(self) -> _DriftSnapshot:
         """
@@ -1132,7 +1030,6 @@ class PyLinearRegressionStreaming:
 
         Raises if no runtime data has been accumulated.
         """
-        ...
 
     def drift_report(self, drift_threshold: float) -> DriftReport:
         """
@@ -1142,7 +1039,6 @@ class PyLinearRegressionStreaming:
 
         Raises if no runtime data has been accumulated.
         """
-        ...
 
     def drift_report_partial_metrics(
         self, metrics: list[str], drift_threshold: float
@@ -1151,8 +1047,6 @@ class PyLinearRegressionStreaming:
         Same as ``drift_report`` but scoped to the provided subset of metric
         name strings.
         """
-        ...
-
 
 class PyLogisticRegressionStreaming:
     """
@@ -1164,8 +1058,8 @@ class PyLogisticRegressionStreaming:
 
     def __init__(
         self,
-        y_true: NDArray,
-        y_pred: NDArray,
+        y_true: NDArray[np.float32],
+        y_pred: NDArray[np.float32],
         threshold: float | None = None,
     ) -> None:
         """
@@ -1177,25 +1071,25 @@ class PyLogisticRegressionStreaming:
             threshold: Decision threshold applied to probabilities.  ``None``
                 defaults to 0.5.
         """
-        ...
 
     def push(self, y_true: float, y_pred: float) -> None:
         """Accumulate a single example into the stream."""
-        ...
 
-    def push_batch(self, y_true: NDArray, y_pred: NDArray) -> None:
+    def push_batch(
+        self, y_true: NDArray[np.float32], y_pred: NDArray[np.float32]
+    ) -> None:
         """Accumulate a batch of examples into the stream."""
-        ...
 
-    def reset_baseline(self, y_true: NDArray, y_pred: NDArray) -> None:
+    def reset_baseline(
+        self, y_true: NDArray[np.float32], y_pred: NDArray[np.float32]
+    ) -> None:
         """
         Replace the baseline with a new dataset.  The decision threshold is
         unchanged.
         """
-        ...
 
     def reset_baseline_and_decision_threshold(
-        self, y_true: NDArray, y_pred: NDArray, threshold: float
+        self, y_true: NDArray[np.float32], y_pred: NDArray[np.float32], threshold: float
     ) -> None:
         """
         Replace the baseline and update the decision threshold simultaneously.
@@ -1203,11 +1097,9 @@ class PyLogisticRegressionStreaming:
         Changing the threshold invalidates previously computed baseline
         statistics, so a new baseline dataset is required.
         """
-        ...
 
     def flush(self) -> None:
         """Discard all accumulated runtime data.  The baseline is preserved."""
-        ...
 
     def performance_snapshot(self) -> _PerformanceSnapshot:
         """
@@ -1216,7 +1108,6 @@ class PyLogisticRegressionStreaming:
 
         Raises if no runtime data has been accumulated.
         """
-        ...
 
     def drift_snapshot(self) -> _DriftSnapshot:
         """
@@ -1225,7 +1116,6 @@ class PyLogisticRegressionStreaming:
 
         Raises if no runtime data has been accumulated.
         """
-        ...
 
     def drift_report(self, drift_threshold: float) -> DriftReport:
         """
@@ -1235,7 +1125,6 @@ class PyLogisticRegressionStreaming:
 
         Raises if no runtime data has been accumulated.
         """
-        ...
 
     def drift_report_partial_metrics(
         self, metrics: list[str], drift_threshold: float
@@ -1244,4 +1133,3 @@ class PyLogisticRegressionStreaming:
         Same as ``drift_report`` but scoped to the provided subset of metric
         name strings.
         """
-        ...

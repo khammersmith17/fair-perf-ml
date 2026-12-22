@@ -1,22 +1,27 @@
 use super::{BucketGeneralizedEntropy, PostTraining};
-use crate::data_handler::BiasSegmentationCriteria;
-use crate::errors::{ModelPerfResult, ModelPerformanceError};
-use crate::metrics::ModelBiasMetric;
-use crate::reporting::{
-    DriftReport, ModelBiasAnalysisReport, ModelBiasDriftSnapshot, DEFAULT_DRIFT_THRESHOLD,
+use crate::{
+    data_handler::BiasSegmentationCriteria,
+    errors::{ModelPerfResult, ModelPerformanceError},
+    metrics::ModelBiasMetric,
+    reporting::{
+        DriftReport, ModelBiasAnalysisReport, ModelBiasDriftSnapshot, DEFAULT_DRIFT_THRESHOLD,
+    },
+    runtime::ModelBiasRuntime,
 };
-use crate::runtime::ModelBiasRuntime;
 
 #[cfg(feature = "python")]
 pub(crate) mod py_api {
+    use pyo3::{prelude::*, pybacked::PyBackedStr, types::IntoPyDict};
+
     use super::StreamingModelBias;
-    use crate::data_handler::{
-        py_types_handler::{report_to_py_dict, PyDictResult},
-        BiasSegmentationCriteria, BiasSegmentationType,
+    use crate::{
+        data_handler::{
+            py_types_handler::{report_to_py_dict, PyDictResult, PyI8NpArray1},
+            BiasSegmentationCriteria, BiasSegmentationType,
+        },
+        metrics::ModelBiasMetricVec,
+        numpy_slice1d,
     };
-    use crate::metrics::ModelBiasMetricVec;
-    use pyo3::prelude::*;
-    use pyo3::types::IntoPyDict;
 
     #[pyclass]
     pub(crate) struct PyModelBiasStreaming {
@@ -29,16 +34,20 @@ pub(crate) mod py_api {
     impl PyModelBiasStreaming {
         #[new]
         fn new(
-            features: Vec<i8>,
-            predictions: Vec<i8>,
-            ground_truth: Vec<i8>,
+            features: PyI8NpArray1<'_>,
+            predictions: PyI8NpArray1<'_>,
+            ground_truth: PyI8NpArray1<'_>,
         ) -> PyResult<PyModelBiasStreaming> {
+            numpy_slice1d!(features_ref = features);
+            numpy_slice1d!(predictions_ref = predictions);
+            numpy_slice1d!(ground_truth_ref = ground_truth);
+
             let inner = StreamingModelBias::new(
-                &features,
+                features_ref,
                 BiasSegmentationCriteria::new(1_i8, BiasSegmentationType::Label),
-                &predictions,
+                predictions_ref,
                 BiasSegmentationCriteria::new(1_i8, BiasSegmentationType::Label),
-                &ground_truth,
+                ground_truth_ref,
                 BiasSegmentationCriteria::new(1_i8, BiasSegmentationType::Label),
             )?;
 
@@ -49,8 +58,17 @@ pub(crate) mod py_api {
             self.inner.push(&feature, &pred, &gt);
         }
 
-        fn push_batch(&mut self, feature: Vec<i8>, pred: Vec<i8>, gt: Vec<i8>) -> PyResult<()> {
-            self.inner.push_batch(&feature, &pred, &gt)?;
+        fn push_batch(
+            &mut self,
+            feature: PyI8NpArray1<'_>,
+            pred: PyI8NpArray1<'_>,
+            gt: PyI8NpArray1<'_>,
+        ) -> PyResult<()> {
+            numpy_slice1d!(feature_ref = feature);
+            numpy_slice1d!(pred_ref = pred);
+            numpy_slice1d!(gt_ref = gt);
+
+            self.inner.push_batch(feature_ref, pred_ref, gt_ref)?;
             Ok(())
         }
 
@@ -58,8 +76,17 @@ pub(crate) mod py_api {
             self.inner.flush()
         }
 
-        fn reset_baseline(&mut self, feature: Vec<i8>, pred: Vec<i8>, gt: Vec<i8>) -> PyResult<()> {
-            self.inner.reset_baseline(&feature, &pred, &gt)?;
+        fn reset_baseline(
+            &mut self,
+            feature: PyI8NpArray1<'_>,
+            pred: PyI8NpArray1<'_>,
+            gt: PyI8NpArray1<'_>,
+        ) -> PyResult<()> {
+            numpy_slice1d!(feature_ref = feature);
+            numpy_slice1d!(pred_ref = pred);
+            numpy_slice1d!(gt_ref = gt);
+
+            self.inner.reset_baseline(feature_ref, pred_ref, gt_ref)?;
             Ok(())
         }
         fn drift_snapshot<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
@@ -75,10 +102,10 @@ pub(crate) mod py_api {
         fn drift_report_partial_metrics<'py>(
             &self,
             py: Python<'py>,
-            metrics: Vec<String>,
+            metrics: Vec<PyBackedStr>,
             drift_threshold: f32,
         ) -> PyDictResult<'py> {
-            let m_vec = ModelBiasMetricVec::try_from(metrics.as_ref())?;
+            let m_vec = ModelBiasMetricVec::try_from(metrics.as_slice())?;
             let report = self
                 .inner
                 .drift_report_partial_metrics(m_vec.as_ref(), Some(drift_threshold))?;
@@ -315,15 +342,15 @@ where
 #[cfg(test)]
 mod model_bias_strming_tests {
     use super::*;
-    use crate::data_handler::{BiasSegmentationType, SegmentationThresholdType};
-
     /*
      * These tests validate that the streaming accumulation logic is functionally equivalent to
      * performing the same computations on a discrete dataset.
      * */
-
     use crate::metrics::ModelBiasMetric;
-    use crate::runtime::EQUALITY_ERROR_ALLOWANCE;
+    use crate::{
+        data_handler::{BiasSegmentationType, SegmentationThresholdType},
+        runtime::EQUALITY_ERROR_ALLOWANCE,
+    };
 
     #[derive(Debug)]
     struct TestModelBiasAnalysisReport(crate::reporting::ModelBiasAnalysisReport);

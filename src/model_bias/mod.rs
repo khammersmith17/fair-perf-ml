@@ -1,16 +1,20 @@
-use crate::data_handler::{
-    BiasDataPayload, BiasSegmentationCriteria, BiasSegmentationType,
-    ConditionalConfusionPushPayload, ConfusionMatrix,
-};
-use crate::errors::{BiasError, ModelBiasRuntimeError, ModelPerfResult, ModelPerformanceError};
-use crate::metrics::{ModelBiasMetric, FULL_MODEL_BIAS_METRICS};
-use crate::runtime::ModelBiasRuntime;
-use crate::zip_iters;
 use std::collections::HashMap;
+
+use crate::{
+    data_handler::{
+        BiasDataPayload, BiasSegmentationCriteria, BiasSegmentationType,
+        ConditionalConfusionPushPayload, ConfusionMatrix,
+    },
+    errors::{BiasError, ModelBiasRuntimeError, ModelPerfResult, ModelPerformanceError},
+    metrics::{ModelBiasMetric, FULL_MODEL_BIAS_METRICS},
+    runtime::ModelBiasRuntime,
+    zip_iters,
+};
 pub(crate) mod core;
 pub mod statistics;
-use crate::reporting::{DriftReport, ModelBiasAnalysisReport};
 use core::post_training_bias;
+
+use crate::reporting::{DriftReport, ModelBiasAnalysisReport};
 #[cfg(feature = "python")]
 pub(crate) mod python_impl;
 pub mod streaming;
@@ -347,8 +351,10 @@ pub struct PostTrainingComputations {
 #[cfg(test)]
 mod model_bias_components {
     use super::*;
-    use crate::data_handler::{BiasSegmentationCriteria, BiasSegmentationType};
-    use crate::metrics::ModelBiasMetric as M;
+    use crate::{
+        data_handler::{BiasSegmentationCriteria, BiasSegmentationType},
+        metrics::ModelBiasMetric as M,
+    };
 
     // --- shared test data ---
 

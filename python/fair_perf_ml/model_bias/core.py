@@ -2,18 +2,21 @@ from __future__ import annotations
 
 from typing import cast
 
-from fair_perf_ml._internal import check_and_convert_type
-from fair_perf_ml.bias.segmentation import (
-    BiasDataPayload, DiscreteAnalysisSegmentationValueBounds,
-    _construct_explicit_bias_args)
-from fair_perf_ml.models import (AnalysisReport, DriftReport,
-                                 ModelBiasDriftMetric)
 from numpy.typing import NDArray
 
-from .._fair_perf_ml import (py_model_bias_analyzer,
-                             py_model_bias_analyzer_explicit_seg,
-                             py_model_bias_partial_check,
-                             py_model_bias_runtime_check)
+from fair_perf_ml._fair_perf_ml import (
+    py_model_bias_analyzer,
+    py_model_bias_analyzer_explicit_seg,
+    py_model_bias_partial_check,
+    py_model_bias_runtime_check,
+)
+from fair_perf_ml._internal import check_and_convert_type
+from fair_perf_ml.bias.segmentation import (
+    BiasDataPayload,
+    DiscreteAnalysisSegmentationValueBounds,
+    _construct_explicit_bias_args,
+)
+from fair_perf_ml.models import AnalysisReport, DriftReport, ModelBiasDriftMetric
 
 
 def model_bias_perform_analysis_explicit_segmentation[
@@ -57,9 +60,7 @@ def model_bias_perform_analysis_explicit_segmentation[
     )
 
 
-def model_bias_perform_analysis[
-    F, G, P
-](
+def model_bias_perform_analysis[F, G, P](
     feature: list[F] | NDArray,
     ground_truth: list[G] | NDArray,
     predictions: list[P] | NDArray,

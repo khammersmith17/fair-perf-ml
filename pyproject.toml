@@ -1,20 +1,20 @@
 [build-system]
-requires = ["maturin>=1.8,<2.0"]
+requires = ["maturin>=1.9,<2.0"]
 build-backend = "maturin"
 
 [project]
 name = "fair_perf_ml"
-version = "0.2.0"
+version = "0.3.0"
 description = "A high performance package for performing machine learning observability"
 
 readme = {file = "README.md", content-type = "text/markdown"}
-requires-python = ">=3.11,<3.14"
+requires-python = ">=3.12,<3.15"
 classifiers = [
     "Programming Language :: Rust",
     "Programming Language :: Python :: Implementation :: CPython",
-    "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
     "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
 ]
 dependencies = [
     "pydantic>=2.9.2",
@@ -28,10 +28,13 @@ maintainers = [
 ]
 keywords = ["machine learning", "bias", "py03", "rust"]
 
-[project.optional-dependencies]
-test = [
+[dependency-groups]
+dev = [
+    "maturin>=1.9,<2.0",
     "pytest",
     "pytest-cov",
+    "ruff>=0.17.8",
+    "ty>=1.5.0",
 ]
 
 [project.urls]
@@ -43,8 +46,25 @@ features = ["python"]
 python-source = "python"
 module-name = "fair_perf_ml._fair_perf_ml"
 
+[tool.uv]
+# Rebuild the extension on `uv sync` / `uv run` when the Rust sources change, not only
+# when pyproject.toml changes.
+cache-keys = [
+    { file = "pyproject.toml" },
+    { file = "Cargo.toml" },
+    { file = "Cargo.lock" },
+    { file = "src/**/*.rs" },
+]
+
 [tool.pytest.ini_options]
 pythonpath = ["python"]
 
 [tool.mypy]
 python_version = "3.12"
+
+[tool.ruff.lint]
+# Keep the default rule set and additionally ban relative imports.
+extend-select = ["TID252"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+ban-relative-imports = "all"

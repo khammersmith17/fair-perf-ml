@@ -7,8 +7,10 @@ pub mod classification_metrics {
     /// Generic types can used that implement the associated [std::cmp::Ordering] trait. The label
     /// methods require [PartialEq], and the threshold methods take [ParitalOrd].
     use crate::data_handler::ConfusionMatrix;
-    use crate::errors::{ModelPerfResult, ModelPerformanceError};
-    use crate::zip_iters;
+    use crate::{
+        errors::{ModelPerfResult, ModelPerformanceError},
+        zip_iters,
+    };
 
     pub fn precision_from_label<T: PartialEq>(
         y_true: &[T],
@@ -316,10 +318,10 @@ pub mod linear_regression_metric {
 }
 
 pub(crate) mod classification_metrics_from_parts {
-    use crate::data_handler::ConfusionMatrix;
-    use crate::errors::ModelPerformanceError;
-    use crate::metrics::get_stability_eps;
-    use crate::zip_iters;
+    use crate::{
+        data_handler::ConfusionMatrix, errors::ModelPerformanceError, metrics::get_stability_eps,
+        zip_iters,
+    };
 
     /// TP / TP + FP
     #[inline]
@@ -392,8 +394,7 @@ pub(crate) mod classification_metrics_from_parts {
 
 #[cfg(test)]
 mod test_model_perf_stats_errors {
-    use super::classification_metrics as cm;
-    use super::linear_regression_metric as lrm;
+    use super::{classification_metrics as cm, linear_regression_metric as lrm};
 
     // --- linear_regression_metric error cases ---
 

@@ -9,15 +9,19 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 from enum import Enum
-from typing import Protocol
+from typing import Protocol, cast
 
 import numpy as np
-from fair_perf_ml._internal import FloatingPointDataSlice
 from numpy.typing import NDArray
 
-from .._fair_perf_ml import (PyCategoricalDataDrift, PyContinuousDataDrift,
-                             py_compute_drift_categorical_distribtuion,
-                             py_compute_drift_continuous_distribtuion)
+from fair_perf_ml._fair_perf_ml import (
+    PyCategoricalDataDrift,
+    PyContinuousDataDrift,
+    py_compute_drift_categorical_distribution,
+    py_compute_drift_continuous_distribution,
+)
+from fair_perf_ml._internal import FloatingPointDataSlice
+from fair_perf_ml.models import CategoricalBaselineExport, ContinuousBaselineExport
 
 
 class QuantileType(str, Enum):
@@ -67,43 +71,46 @@ class DataDriftParameterValidationError(Exception):
     """
 
 
-def _cast_to_numpy_float_arr(arr: FloatingPointDataSlice) -> NDArray:
+def _cast_to_numpy_float_arr(arr: FloatingPointDataSlice) -> NDArray[np.float64]:
     """
-    Convert a non numpy arr to numpy array of float64.
+    Coerce to a contiguous numpy array of float64, as the Rust core reads the
+    buffer directly as a f64 slice. No copy is made when the input is already a
+    contiguous float64 array; other dtypes and iterables are converted in a
+    single pass.
     """
-    if not isinstance(arr, np.ndarray):
-        try:
-            arr = np.array([float(item) for item in arr], dtype=np.float64)
-        except ValueError:
-            raise DataDriftParameterValidationError(
-                "Data in iterable must be castable to float"
-            )
-    return arr
+    try:
+        return np.ascontiguousarray(arr, dtype=np.float64)
+    except (ValueError, TypeError) as exc:
+        raise DataDriftParameterValidationError(
+            "Data in iterable must be castable to float"
+        ) from exc
 
 
 def _cast_to_string_iterable(arr: Sequence[StringBound]) -> list[str]:
     """
     Iterable of something that can be casted to a string to a Iterable[str].
     """
+    if isinstance(arr, np.ndarray) and cast(NDArray, arr).dtype.kind in ("O", "U"):
+        return cast(NDArray, arr).tolist()
     return list(map(str, arr))
 
 
 def compute_drift_categorical_distribution(
-    baseline_distribution: list[StringBound],
-    candidate_distribution: list[StringBound],
-    drift_metrics: list[DataDriftMetric],
+    baseline_distribution: Sequence[StringBound],
+    candidate_distribution: Sequence[StringBound],
+    drift_metrics: Sequence[DataDriftMetric],
 ) -> list[float]:
     """
     Ad hoc computation of drift between two distributions of cateogrical data.
 
     args:
-        baseline_distribution: list[StringBound]
-        candidate_distribution: list[StringBound]
-        drift_metrics: list[DataDriftMetric]
+        baseline_distribution: Sequence[StringBound]
+        candidate_distribution: Sequence[StringBound]
+        drift_metrics: Sequence[DataDriftMetric]
     returns:
         list[float] - one entry for every drift method provided, element wise mapped.
     """
-    return py_compute_drift_categorical_distribtuion(
+    return py_compute_drift_categorical_distribution(
         _cast_to_string_iterable(baseline_distribution),
         _cast_to_string_iterable(candidate_distribution),
         list(map(_map_drift_metric_type, drift_metrics)),
@@ -113,23 +120,23 @@ def compute_drift_categorical_distribution(
 def compute_drift_continuous_distribution(
     baseline_distribution: FloatingPointDataSlice,
     candidate_distribution: FloatingPointDataSlice,
-    drift_metrics: list[DataDriftMetric],
+    drift_metrics: Sequence[DataDriftMetric],
     quantile_type: QuantileConfig = None,
 ) -> list[float]:
     """
     Ad hoc computation of drift between two distributions of continuous data.
 
     args:
-        baseline_distribution: list[StringBound]
-        candidate_distribution: list[StringBound]
-        drift_metrics: list[DataDriftMetric]
+        baseline_distribution: FloatingPointDataSlice
+        candidate_distribution: FloatingPointDataSlice
+        drift_metrics: Sequence[DataDriftMetric]
         quantile_type: QuantileConfig = None - defaults to FreedmanDiaconis
     returns:
         list[float] - one entry for every drift method provided, element wise mapped.
     """
     if isinstance(quantile_type, QuantileType):
         quantile_type = quantile_type.value
-    return py_compute_drift_continuous_distribtuion(
+    return py_compute_drift_continuous_distribution(
         _cast_to_numpy_float_arr(baseline_distribution),
         _cast_to_numpy_float_arr(candidate_distribution),
         list(map(_map_drift_metric_type, drift_metrics)),
@@ -144,16 +151,16 @@ class DataDriftDiscreteBase[T, B](ABC):
     """
 
     @abstractmethod
-    def reset_baseline(self, new_baseline: list[T]): ...
+    def reset_baseline(self, new_baseline: Sequence[T]): ...
 
     @abstractmethod
     def compute_drift(
-        self, runtime_data: list[T], drift_metric: DataDriftMetric
+        self, runtime_data: Sequence[T], drift_metric: DataDriftMetric
     ) -> float: ...
 
     @abstractmethod
     def compute_drift_multiple_criteria(
-        self, runtime_data: list[T], drift_metrics: list[DataDriftMetric]
+        self, runtime_data: Sequence[T], drift_metrics: Sequence[DataDriftMetric]
     ) -> list[float]: ...
 
     @property
@@ -168,7 +175,7 @@ class DataDriftDiscreteBase[T, B](ABC):
     def export_baseline(self) -> B: ...
 
 
-class ContinuousDataDrift(DataDriftDiscreteBase[float, list[float]]):
+class ContinuousDataDrift(DataDriftDiscreteBase[float, ContinuousBaselineExport]):
     """
     Detects distributional drift in continuous (floating-point) features between
     a fixed baseline dataset and a runtime dataset.
@@ -190,7 +197,7 @@ class ContinuousDataDrift(DataDriftDiscreteBase[float, list[float]]):
            the same quantile rule.
     """
 
-    __slots__ = "_inner"
+    __slots__ = ("_inner",)
 
     def __init__(
         self,
@@ -252,7 +259,7 @@ class ContinuousDataDrift(DataDriftDiscreteBase[float, list[float]]):
     def compute_drift_multiple_criteria(
         self,
         runtime_data: FloatingPointDataSlice,
-        drift_metrics: list[DataDriftMetric],
+        drift_metrics: Sequence[DataDriftMetric],
     ) -> list[float]:
         """
         Compute multiple drift scores against ``runtime_data`` in a single pass.
@@ -271,15 +278,16 @@ class ContinuousDataDrift(DataDriftDiscreteBase[float, list[float]]):
             typed_data, list(map(_map_drift_metric_type, drift_metrics))
         )
 
-    def export_baseline(self) -> list[float]:
+    def export_baseline(self) -> ContinuousBaselineExport:
         """
         Export the baseline as a normalized probability distribution.
 
         Returns:
-            A list of floats, one per bin, where each value is the fraction of
-            baseline samples that fall into that bin. Values sum to 1.0.
+            A ``ContinuousBaselineExport`` holding the histogram ``bin_edges`` and
+            the ``bins`` proportions, one entry per bin, where each value is the
+            fraction of baseline samples that fall into that bin. Values sum to 1.0.
         """
-        return self._inner.export_baseline()
+        return ContinuousBaselineExport(**self._inner.export_baseline())
 
     @property
     def num_bins(self) -> int:
@@ -289,8 +297,8 @@ class ContinuousDataDrift(DataDriftDiscreteBase[float, list[float]]):
         return self._inner.num_bins
 
 
-class CategoricalDataDrift(DataDriftDiscreteBase[str, dict[str, float]]):
-    __slots__ = "_inner"
+class CategoricalDataDrift(DataDriftDiscreteBase[str, CategoricalBaselineExport]):
+    __slots__ = ("_inner",)
 
     def __init__(self, baseline_data: Sequence[StringBound]):
         """
@@ -340,7 +348,7 @@ class CategoricalDataDrift(DataDriftDiscreteBase[str, dict[str, float]]):
     def compute_drift_multiple_criteria(
         self,
         runtime_data: Sequence[StringBound],
-        drift_metrics: list[DataDriftMetric],
+        drift_metrics: Sequence[DataDriftMetric],
     ) -> list[float]:
         """
         Compute multiple drift scores against ``runtime_data`` in a single pass.
@@ -359,15 +367,15 @@ class CategoricalDataDrift(DataDriftDiscreteBase[str, dict[str, float]]):
             typed_data, list(map(_map_drift_metric_type, drift_metrics))
         )
 
-    def export_baseline(self) -> dict[str, float]:
+    def export_baseline(self) -> CategoricalBaselineExport:
         """
         Export the baseline as a normalized label frequency distribution.
 
         Returns:
-            A dict mapping each label (including the overflow bin) to its
-            fraction of the baseline dataset. Values sum to 1.0.
+            A ``CategoricalBaselineExport`` whose ``bins`` map each baseline label
+            to its fraction of the baseline dataset. Values sum to 1.0.
         """
-        return self._inner.export_baseline()
+        return CategoricalBaselineExport(**self._inner.export_baseline())
 
     @property
     def num_bins(self) -> int:

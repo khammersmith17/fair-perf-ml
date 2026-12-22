@@ -35,8 +35,8 @@ beyond the configured threshold (default 10%).
 
 ```python
 {
-    "passed": True,           # False if any metric exceeded the threshold
-    "failed_report": None,    # list of {"metric": ..., "drift": ...} when passed=False
+    "passed": True,  # False if any metric exceeded the threshold
+    "failed_report": None,  # list of {"metric": ..., "drift": ...} when passed=False
 }
 ```
 
@@ -79,14 +79,17 @@ report = data_bias_runtime_comparison(baseline, latest, threshold=0.10)
 
 # Partial (selected metrics only)
 partial = data_bias_partial_runtime_comparison(
-    baseline, latest,
+    baseline,
+    latest,
     metrics=[DataBiasMetric.ClassImbalance, DataBiasMetric.KlDivergence],
 )
 
 # Streaming
 feat_seg = LabeledBiasSegmentation(label=1)
 gt_seg = LabeledBiasSegmentation(label=1)
-monitor = DataBiasStreaming(feat_seg, gt_seg, feature_data=[0, 1, 1], ground_truth_data=[1, 1, 0])
+monitor = DataBiasStreaming(
+    feat_seg, gt_seg, feature_data=[0, 1, 1], ground_truth_data=[1, 1, 0]
+)
 monitor.push(feature_value=1, ground_truth_value=0)
 snapshot = monitor.drift_report(drift_threshold=0.10)
 ```
@@ -147,7 +150,9 @@ scores = monitor.compute_drift_multiple_criteria(
 )
 
 # Streaming continuous with flush
-stream = StreamingContinuousDataDriftFlush(baseline, quantile_type="Scott", flush_rate=1000)
+stream = StreamingContinuousDataDriftFlush(
+    baseline, quantile_type="Scott", flush_rate=1000
+)
 stream.update_stream_batch(runtime)
 js = stream.compute_drift(DataDriftType.JensenShannon)
 

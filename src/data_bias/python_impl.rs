@@ -1,16 +1,20 @@
 #[cfg(feature = "python")]
 pub(crate) mod py_api {
-    use crate::data_bias::{core::pre_training_bias, data_bias_runtime_check, PreTraining};
-    use crate::data_handler::py_types_handler::{
-        apply_label, label_python_bias_explicit_seg, report_to_py_dict, PyDictResult,
-    };
-    use crate::errors::{BiasError, InvalidMetricError};
-    use crate::metrics::{DataBiasMetric, DataBiasMetricVec};
-    use crate::reporting::{DataBiasAnalysisReport, DriftReport};
-    use crate::runtime::DataBiasRuntime;
-    use numpy::PyUntypedArray;
-    use pyo3::{prelude::*, types::IntoPyDict, Bound, Python};
     use std::collections::HashMap;
+
+    use numpy::PyUntypedArray;
+    use pyo3::{prelude::*, pybacked::PyBackedStr, types::IntoPyDict, Bound, Python};
+
+    use crate::{
+        data_bias::{core::pre_training_bias, data_bias_runtime_check, PreTraining},
+        data_handler::py_types_handler::{
+            apply_label, label_python_bias_explicit_seg, report_to_py_dict, PyDictResult,
+        },
+        errors::{BiasError, InvalidMetricError},
+        metrics::{DataBiasMetric, DataBiasMetricVec},
+        reporting::{DataBiasAnalysisReport, DriftReport},
+        runtime::DataBiasRuntime,
+    };
 
     fn data_bias_analysis_core(
         labeled_features: Vec<i16>,
@@ -37,6 +41,8 @@ pub(crate) mod py_api {
         Ok(report_to_py_dict(py, res))
     }
 
+    // Allowing the large number of arguments given this crosses FFI boundary.
+    #[allow(clippy::too_many_arguments)]
     #[pyfunction]
     #[pyo3(signature = (
         feature_array,
@@ -53,11 +59,11 @@ pub(crate) mod py_api {
         feature_array: &Bound<'py, PyUntypedArray>,
         feat_segmentation_threshold: Option<f64>,
         feat_segmentation_label: Option<String>,
-        feat_threshold_type: Option<String>,
+        feat_threshold_type: Option<PyBackedStr>,
         ground_truth_array: &Bound<'py, PyUntypedArray>,
         gt_segmentation_threshold: Option<f64>,
         gt_segmentation_label: Option<String>,
-        gt_threshold_type: Option<String>,
+        gt_threshold_type: Option<PyBackedStr>,
     ) -> PyDictResult<'py> {
         let labeled_feat = label_python_bias_explicit_seg(
             feature_array,
@@ -99,7 +105,7 @@ pub(crate) mod py_api {
         py: Python<'py>,
         baseline: HashMap<String, f32>,
         latest: HashMap<String, f32>,
-        metrics: Vec<String>,
+        metrics: Vec<PyBackedStr>,
         threshold: f32,
     ) -> PyDictResult<'py> {
         let metrics = DataBiasMetricVec::try_from(metrics.as_slice())?;

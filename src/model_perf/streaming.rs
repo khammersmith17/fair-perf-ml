@@ -15,17 +15,20 @@ use crate::{
 
 #[cfg(feature = "python")]
 pub(crate) mod py_api {
+    use pyo3::{prelude::*, pybacked::PyBackedStr, types::IntoPyDict};
+
     use super::{
         BinaryClassificationStreaming, LinearRegressionStreaming, LogisticRegressionStreaming,
     };
-    use crate::data_handler::py_types_handler::{
-        report_to_py_dict as perf_report_to_py_dict, PyDictResult,
+    use crate::{
+        data_handler::py_types_handler::{
+            report_to_py_dict as perf_report_to_py_dict, PyDictResult, PyF32NpArray1, PyI32NpArray1,
+        },
+        metrics::{
+            ClassificationMetricVec, LinearRegressionMetricVec, LogisticRegressionMetricVec,
+        },
+        numpy_slice1d,
     };
-    use crate::metrics::{
-        ClassificationMetricVec, LinearRegressionMetricVec, LogisticRegressionMetricVec,
-    };
-    use pyo3::prelude::*;
-    use pyo3::types::IntoPyDict;
 
     // All types here are simply logical wrappers around core types, simply to expose the apis to
     // python through FFI.
@@ -40,8 +43,14 @@ pub(crate) mod py_api {
     #[pymethods]
     impl PyBinaryClassificationStreaming {
         #[new]
-        fn new(y_true: Vec<i32>, y_pred: Vec<i32>) -> PyResult<PyBinaryClassificationStreaming> {
-            let inner = BinaryClassificationStreaming::new(1_i32, &y_true, &y_pred)?;
+        fn new(
+            y_true: PyI32NpArray1<'_>,
+            y_pred: PyI32NpArray1<'_>,
+        ) -> PyResult<PyBinaryClassificationStreaming> {
+            numpy_slice1d!(y_true_ref = y_true);
+            numpy_slice1d!(y_pred_ref = y_pred);
+
+            let inner = BinaryClassificationStreaming::new(1_i32, y_true_ref, y_pred_ref)?;
             Ok(PyBinaryClassificationStreaming { inner })
         }
 
@@ -49,8 +58,15 @@ pub(crate) mod py_api {
             self.inner.flush()
         }
 
-        fn push_batch(&mut self, y_true: Vec<i32>, y_pred: Vec<i32>) -> PyResult<()> {
-            self.inner.push_batch(&y_true, &y_pred)?;
+        fn push_batch(
+            &mut self,
+            y_true: PyI32NpArray1<'_>,
+            y_pred: PyI32NpArray1<'_>,
+        ) -> PyResult<()> {
+            numpy_slice1d!(y_true_ref = y_true);
+            numpy_slice1d!(y_pred_ref = y_pred);
+
+            self.inner.push_batch(y_true_ref, y_pred_ref)?;
             Ok(())
         }
 
@@ -58,8 +74,15 @@ pub(crate) mod py_api {
             self.inner.push(&y_true, &y_pred)
         }
 
-        fn reset_baseline(&mut self, y_true: Vec<i32>, y_pred: Vec<i32>) -> PyResult<()> {
-            self.inner.reset_baseline(&y_true, &y_pred)?;
+        fn reset_baseline(
+            &mut self,
+            y_true: PyI32NpArray1<'_>,
+            y_pred: PyI32NpArray1<'_>,
+        ) -> PyResult<()> {
+            numpy_slice1d!(y_true_ref = y_true);
+            numpy_slice1d!(y_pred_ref = y_pred);
+
+            self.inner.reset_baseline(y_true_ref, y_pred_ref)?;
             Ok(())
         }
 
@@ -81,10 +104,10 @@ pub(crate) mod py_api {
         fn drift_report_partial_metrics<'py>(
             &self,
             py: Python<'py>,
-            metrics: Vec<String>,
+            metrics: Vec<PyBackedStr>,
             drift_threshold: f32,
         ) -> PyDictResult<'py> {
-            let m_vec = ClassificationMetricVec::try_from(metrics.as_ref())?;
+            let m_vec = ClassificationMetricVec::try_from(metrics.as_slice())?;
             let report = self
                 .inner
                 .drift_report_partial_metrics(m_vec.as_ref(), Some(drift_threshold))?;
@@ -100,8 +123,14 @@ pub(crate) mod py_api {
     #[pymethods]
     impl PyLinearRegressionStreaming {
         #[new]
-        fn new(y_true: Vec<f32>, y_pred: Vec<f32>) -> PyResult<PyLinearRegressionStreaming> {
-            let inner = LinearRegressionStreaming::new(&y_true, &y_pred)?;
+        fn new(
+            y_true: PyF32NpArray1,
+            y_pred: PyF32NpArray1,
+        ) -> PyResult<PyLinearRegressionStreaming> {
+            numpy_slice1d!(y_true_ref = y_true);
+            numpy_slice1d!(y_pred_ref = y_pred);
+
+            let inner = LinearRegressionStreaming::new(y_true_ref, y_pred_ref)?;
 
             Ok(PyLinearRegressionStreaming { inner })
         }
@@ -114,13 +143,19 @@ pub(crate) mod py_api {
             self.inner.push(t, p)
         }
 
-        fn push_batch(&mut self, y_true: Vec<f32>, y_pred: Vec<f32>) -> PyResult<()> {
-            self.inner.push_batch(&y_true, &y_pred)?;
+        fn push_batch(&mut self, y_true: PyF32NpArray1, y_pred: PyF32NpArray1) -> PyResult<()> {
+            numpy_slice1d!(y_true_ref = y_true);
+            numpy_slice1d!(y_pred_ref = y_pred);
+
+            self.inner.push_batch(y_true_ref, y_pred_ref)?;
             Ok(())
         }
 
-        fn reset_baseline(&mut self, y_true: Vec<f32>, y_pred: Vec<f32>) -> PyResult<()> {
-            self.inner.reset_baseline(&y_true, &y_pred)?;
+        fn reset_baseline(&mut self, y_true: PyF32NpArray1, y_pred: PyF32NpArray1) -> PyResult<()> {
+            numpy_slice1d!(y_true_ref = y_true);
+            numpy_slice1d!(y_pred_ref = y_pred);
+
+            self.inner.reset_baseline(y_true_ref, y_pred_ref)?;
             Ok(())
         }
 
@@ -142,10 +177,10 @@ pub(crate) mod py_api {
         fn drift_report_partial_metrics<'py>(
             &self,
             py: Python<'py>,
-            metrics: Vec<String>,
+            metrics: Vec<PyBackedStr>,
             drift_threshold: f32,
         ) -> PyDictResult<'py> {
-            let m_vec = LinearRegressionMetricVec::try_from(metrics.as_ref())?;
+            let m_vec = LinearRegressionMetricVec::try_from(metrics.as_slice())?;
             let report = self
                 .inner
                 .drift_report_partial_metrics(m_vec.as_ref(), Some(drift_threshold))?;
@@ -162,11 +197,14 @@ pub(crate) mod py_api {
     impl PyLogisticRegressionStreaming {
         #[new]
         fn new(
-            y_true: Vec<f32>,
-            y_pred: Vec<f32>,
+            y_true: PyF32NpArray1,
+            y_pred: PyF32NpArray1,
             threshold: f32,
         ) -> PyResult<PyLogisticRegressionStreaming> {
-            let inner = LogisticRegressionStreaming::new(&y_true, &y_pred, Some(threshold))?;
+            numpy_slice1d!(y_true_ref = y_true);
+            numpy_slice1d!(y_pred_ref = y_pred);
+
+            let inner = LogisticRegressionStreaming::new(y_true_ref, y_pred_ref, Some(threshold))?;
 
             Ok(PyLogisticRegressionStreaming { inner })
         }
@@ -175,8 +213,11 @@ pub(crate) mod py_api {
             self.inner.push(y_true, y_pred);
         }
 
-        fn push_batch(&mut self, y_true: Vec<f32>, y_pred: Vec<f32>) -> PyResult<()> {
-            self.inner.push_batch(&y_true, &y_pred)?;
+        fn push_batch(&mut self, y_true: PyF32NpArray1, y_pred: PyF32NpArray1) -> PyResult<()> {
+            numpy_slice1d!(y_true_ref = y_true);
+            numpy_slice1d!(y_pred_ref = y_pred);
+
+            self.inner.push_batch(y_true_ref, y_pred_ref)?;
             Ok(())
         }
 
@@ -198,10 +239,10 @@ pub(crate) mod py_api {
         fn drift_report_partial_metrics<'py>(
             &self,
             py: Python<'py>,
-            metrics: Vec<String>,
+            metrics: Vec<PyBackedStr>,
             drift_threshold: f32,
         ) -> PyDictResult<'py> {
-            let m_vec = LogisticRegressionMetricVec::try_from(metrics.as_ref())?;
+            let m_vec = LogisticRegressionMetricVec::try_from(metrics.as_slice())?;
             let report = self
                 .inner
                 .drift_report_partial_metrics(m_vec.as_ref(), Some(drift_threshold))?;
@@ -212,19 +253,25 @@ pub(crate) mod py_api {
             self.inner.flush()
         }
 
-        fn reset_baseline(&mut self, y_true: Vec<f32>, y_pred: Vec<f32>) -> PyResult<()> {
-            self.inner.reset_baseline(&y_true, &y_pred)?;
+        fn reset_baseline(&mut self, y_true: PyF32NpArray1, y_pred: PyF32NpArray1) -> PyResult<()> {
+            numpy_slice1d!(y_true_ref = y_true);
+            numpy_slice1d!(y_pred_ref = y_pred);
+
+            self.inner.reset_baseline(y_true_ref, y_pred_ref)?;
             Ok(())
         }
 
         fn reset_baseline_and_decision_threshold(
             &mut self,
-            y_true: Vec<f32>,
-            y_pred: Vec<f32>,
+            y_true: PyF32NpArray1,
+            y_pred: PyF32NpArray1,
             threshold: f32,
         ) -> PyResult<()> {
+            numpy_slice1d!(y_true_ref = y_true);
+            numpy_slice1d!(y_pred_ref = y_pred);
+
             self.inner
-                .reset_baseline_and_decision_threshold(&y_true, &y_pred, threshold)?;
+                .reset_baseline_and_decision_threshold(y_true_ref, y_pred_ref, threshold)?;
             Ok(())
         }
     }
@@ -807,8 +854,9 @@ impl LogisticRegressionStreaming {
 
 #[cfg(test)]
 mod analysis_report_test_containers {
-    use crate::metrics::LinearRegressionEvaluationMetric as LRM;
-    use crate::runtime::EQUALITY_ERROR_ALLOWANCE;
+    use crate::{
+        metrics::LinearRegressionEvaluationMetric as LRM, runtime::EQUALITY_ERROR_ALLOWANCE,
+    };
     #[derive(Debug)]
     pub struct TestLinearRegressionReport(
         pub(super) crate::reporting::LinearRegressionAnalysisReport,
@@ -1006,12 +1054,13 @@ mod analysis_report_test_containers {
 
 #[cfg(test)]
 mod test_perf_streaming {
-    use super::*;
-    use crate::runtime::{BinaryClassificationRuntime, LinearRegressionRuntime};
     use analysis_report_test_containers::{
         TestBinaryClassificationAnalysisReport, TestLinearRegressionReport,
         TestLogisticRegressionAnalysisReport,
     };
+
+    use super::*;
+    use crate::runtime::{BinaryClassificationRuntime, LinearRegressionRuntime};
 
     /*
      * 1. Test the accumulation of the error buckets from LinearRegressionErrorBuckets/

@@ -1,15 +1,25 @@
 import numpy as np
 import pytest
-from fair_perf_ml.model_perf import (BinaryClassificationStreaming,
-                                     LinearRegressionStreaming,
-                                     LogisticRegressionStreaming,
-                                     binary_classification_analysis,
-                                     linear_regression_analysis,
-                                     logistic_regression_analysis,
-                                     partial_runtime_check, runtime_check_full)
+from fair_perf_ml.model_perf import (
+    BinaryClassificationStreaming,
+    LinearRegressionStreaming,
+    LogisticRegressionStreaming,
+    binary_classification_analysis,
+    linear_regression_analysis,
+    logistic_regression_analysis,
+    partial_runtime_check,
+    runtime_check_full,
+)
 from fair_perf_ml.model_perf.core import DifferentModelTypes
-from fair_perf_ml.models import (ClassificationEvaluationMetric,
-                                 LinearRegressionEvaluationMetric, ModelType)
+from fair_perf_ml.models import (
+    BinaryClassificationReport,
+    ClassificationEvaluationMetric,
+    LinearRegressionEvaluationMetric,
+    LinearRegressionReport,
+    LogisticRegressionReport,
+    ModelPerformanceReport,
+    ModelType,
+)
 
 # ---------------------------------------------------------------------------
 # Reference data — taken from Rust core tests in statistics.rs
@@ -77,6 +87,26 @@ BC_METRICS = {
 LOG_METRICS = BC_METRICS | {"LogLoss"}
 
 
+# `performance_data` is a union over the report types; narrow it to the report type each
+# analysis is expected to produce.
+def _lr_data(report: ModelPerformanceReport) -> LinearRegressionReport:
+    data = report.performance_data
+    assert isinstance(data, LinearRegressionReport)
+    return data
+
+
+def _bc_data(report: ModelPerformanceReport) -> BinaryClassificationReport:
+    data = report.performance_data
+    assert isinstance(data, BinaryClassificationReport)
+    return data
+
+
+def _log_data(report: ModelPerformanceReport) -> LogisticRegressionReport:
+    data = report.performance_data
+    assert isinstance(data, LogisticRegressionReport)
+    return data
+
+
 # ---------------------------------------------------------------------------
 # linear_regression_analysis
 # ---------------------------------------------------------------------------
@@ -94,48 +124,48 @@ def test_lr_analysis_model_type():
 
 def test_lr_analysis_rmse():
     report = linear_regression_analysis(LR_TRUE, LR_PRED)
-    assert report.performance_data.RootMeanSquaredError == pytest.approx(
+    assert _lr_data(report).RootMeanSquaredError == pytest.approx(
         0.77817, rel=1e-3
     )
 
 
 def test_lr_analysis_mse():
     report = linear_regression_analysis(LR_TRUE, LR_PRED)
-    assert report.performance_data.MeanSquaredError == pytest.approx(0.60556, rel=1e-3)
+    assert _lr_data(report).MeanSquaredError == pytest.approx(0.60556, rel=1e-3)
 
 
 def test_lr_analysis_mae():
     report = linear_regression_analysis(LR_TRUE, LR_PRED)
-    assert report.performance_data.MeanAbsoluteError == pytest.approx(0.7000, rel=1e-3)
+    assert _lr_data(report).MeanAbsoluteError == pytest.approx(0.7000, rel=1e-3)
 
 
 def test_lr_analysis_r2():
     report = linear_regression_analysis(LR_TRUE, LR_PRED)
-    assert report.performance_data.RSquared == pytest.approx(0.74352, rel=1e-3)
+    assert _lr_data(report).RSquared == pytest.approx(0.74352, rel=1e-3)
 
 
 def test_lr_analysis_max_error():
     report = linear_regression_analysis(LR_TRUE, LR_PRED)
-    assert report.performance_data.MaxError == pytest.approx(1.3, rel=1e-3)
+    assert _lr_data(report).MaxError == pytest.approx(1.3, rel=1e-3)
 
 
 def test_lr_analysis_rmsle():
     report = linear_regression_analysis(LR_TRUE, LR_PRED)
-    assert report.performance_data.RootMeanSquaredLogError == pytest.approx(
+    assert _lr_data(report).RootMeanSquaredLogError == pytest.approx(
         0.055311, rel=1e-3
     )
 
 
 def test_lr_analysis_mape():
     report = linear_regression_analysis(LR_TRUE, LR_PRED)
-    assert report.performance_data.MeanAbsolutePercentageError == pytest.approx(
+    assert _lr_data(report).MeanAbsolutePercentageError == pytest.approx(
         0.05399, rel=1e-3
     )
 
 
 def test_lr_analysis_numpy_input():
     report = linear_regression_analysis(np.array(LR_TRUE), np.array(LR_PRED))
-    assert report.performance_data.RootMeanSquaredError == pytest.approx(
+    assert _lr_data(report).RootMeanSquaredError == pytest.approx(
         0.77817, rel=1e-3
     )
 
@@ -157,27 +187,27 @@ def test_bc_analysis_model_type():
 
 def test_bc_analysis_accuracy():
     report = binary_classification_analysis(BC_TRUE, BC_PRED)
-    assert report.performance_data.Accuracy == pytest.approx(0.6875, rel=1e-4)
+    assert _bc_data(report).Accuracy == pytest.approx(0.6875, rel=1e-4)
 
 
 def test_bc_analysis_precision():
     report = binary_classification_analysis(BC_TRUE, BC_PRED)
-    assert report.performance_data.PrecisionPositive == pytest.approx(0.75, rel=1e-4)
+    assert _bc_data(report).PrecisionPositive == pytest.approx(0.75, rel=1e-4)
 
 
 def test_bc_analysis_recall():
     report = binary_classification_analysis(BC_TRUE, BC_PRED)
-    assert report.performance_data.RecallPositive == pytest.approx(2 / 3, rel=1e-4)
+    assert _bc_data(report).RecallPositive == pytest.approx(2 / 3, rel=1e-4)
 
 
 def test_bc_analysis_f1():
     report = binary_classification_analysis(BC_TRUE, BC_PRED)
-    assert report.performance_data.F1Score == pytest.approx(0.70588, rel=1e-3)
+    assert _bc_data(report).F1Score == pytest.approx(0.70588, rel=1e-3)
 
 
 def test_bc_analysis_balanced_accuracy():
     report = binary_classification_analysis(BC_TRUE, BC_PRED)
-    assert report.performance_data.BalancedAccuracy == pytest.approx(0.69048, rel=1e-3)
+    assert _bc_data(report).BalancedAccuracy == pytest.approx(0.69048, rel=1e-3)
 
 
 # ---------------------------------------------------------------------------
@@ -197,19 +227,19 @@ def test_log_analysis_model_type():
 
 def test_log_analysis_accuracy():
     report = logistic_regression_analysis(LOG_TRUE, LOG_PRED)
-    assert report.performance_data.Accuracy == pytest.approx(0.6875, rel=1e-4)
+    assert _log_data(report).Accuracy == pytest.approx(0.6875, rel=1e-4)
 
 
 def test_log_analysis_log_loss():
     report = logistic_regression_analysis(LOG_TRUE, LOG_PRED)
-    assert report.performance_data.LogLoss == pytest.approx(0.71450, rel=1e-3)
+    assert _log_data(report).LogLoss == pytest.approx(0.71450, rel=1e-3)
 
 
 def test_log_analysis_custom_threshold():
     # With threshold=0.9, only index 9 (0.98) is predicted positive
     # ground truth positive at index 9 → TP=1, FP=0 → precision=1.0
     report = logistic_regression_analysis(LOG_TRUE, LOG_PRED, decision_threshold=0.9)
-    assert report.performance_data.PrecisionPositive == pytest.approx(1.0, rel=1e-4)
+    assert _log_data(report).PrecisionPositive == pytest.approx(1.0, rel=1e-4)
 
 
 # ---------------------------------------------------------------------------

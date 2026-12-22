@@ -1,13 +1,13 @@
 #[cfg(feature = "python")]
 pub(crate) mod py_api {
 
-    use ahash::HashMap;
-    use numpy::PyReadonlyArray1;
-    use pyo3::{prelude::*, pyclass, pymethods};
-    use std::num::NonZeroU64;
-    use std::time::Duration;
+    use std::{num::NonZeroU64, time::Duration};
+
+    use numpy::{array::PyArray1, PyReadonlyArray1};
+    use pyo3::{intern, prelude::*, pybacked::PyBackedStr, pyclass, pymethods, types::PyDict};
 
     use crate::{
+        data_handler::{py_types_handler, py_types_handler::PyDictResult},
         drift::{
             compute_drift_categorical_distribution, compute_drift_continuous_distribution,
             data_drift::{
@@ -18,31 +18,110 @@ pub(crate) mod py_api {
             drift_metrics::DataDriftType,
         },
         errors::DriftError,
+        reporting::{
+            CategoricalBaselineView, CategoricalRuntimeSnapshotView, ContinuousBaselineView,
+            ContinuousRuntimeSnapshotView,
+        },
     };
 
+    // The export builders below read the borrowed views of the drift types and produce dicts
+    // keyed by the field names of the matching pydantic models in `fair_perf_ml.models`, which
+    // the Python wrappers construct from them.
+
+    /// Build a `ContinuousBaselineExport`. The borrowed buffers are copied once into numpy.
+    fn continuous_baseline_to_py_dict<'py>(
+        py: Python<'py>,
+        view: ContinuousBaselineView<'_>,
+    ) -> PyDictResult<'py> {
+        let export = PyDict::new(py);
+        export.set_item(
+            intern!(py, "bin_edges"),
+            PyArray1::from_slice(py, view.bin_edges),
+        )?;
+        export.set_item(intern!(py, "bins"), PyArray1::from_slice(py, view.bins))?;
+        Ok(export)
+    }
+
+    /// Build a `ContinuousRuntimeSnapshot`. The bin edges and baseline histogram are borrowed
+    /// buffers copied once into numpy, and the stream count ratios are written directly into
+    /// the numpy buffer.
+    fn continuous_snapshot_to_py_dict<'py>(
+        py: Python<'py>,
+        view: ContinuousRuntimeSnapshotView<'_>,
+    ) -> PyDictResult<'py> {
+        let total = view.total_samples;
+        let export = PyDict::new(py);
+        export.set_item(
+            intern!(py, "bin_edges"),
+            PyArray1::from_slice(py, view.bin_edges),
+        )?;
+        export.set_item(
+            intern!(py, "baseline_bins"),
+            PyArray1::from_slice(py, view.baseline_bins),
+        )?;
+        export.set_item(
+            intern!(py, "stream_bins"),
+            PyArray1::from_iter(py, view.stream_bins.iter().map(|count| *count / total)),
+        )?;
+        export.set_item(intern!(py, "total_samples"), total)?;
+        Ok(export)
+    }
+
+    /// Build a `CategoricalBaselineExport`, borrowing the baseline labels.
+    fn categorical_baseline_to_py_dict<'py>(
+        py: Python<'py>,
+        view: CategoricalBaselineView<'_, String>,
+    ) -> PyDictResult<'py> {
+        let bins = PyDict::new(py);
+        for (label, idx) in view.idx_map.iter() {
+            bins.set_item(label, view.bins[*idx])?;
+        }
+        let export = PyDict::new(py);
+        export.set_item(intern!(py, "bins"), bins)?;
+        Ok(export)
+    }
+
+    /// Build a `CategoricalRuntimeSnapshot`, borrowing the baseline labels. Raw stream counts
+    /// are normalized by the view's `total_samples`, and the final stream bin is reported as the
+    /// share of labels not observed in the baseline.
+    fn categorical_snapshot_to_py_dict<'py>(
+        py: Python<'py>,
+        view: CategoricalRuntimeSnapshotView<'_, String>,
+    ) -> PyDictResult<'py> {
+        let total = view.total_samples;
+        let bins = PyDict::new(py);
+        for (label, idx) in view.idx_map.iter() {
+            bins.set_item(label, view.stream_bins[*idx] / total)?;
+        }
+        let unseen = view.stream_bins.last().copied().unwrap_or(0_f64) / total;
+
+        let export = PyDict::new(py);
+        export.set_item(intern!(py, "bins"), bins)?;
+        export.set_item(intern!(py, "unseen"), unseen)?;
+        export.set_item(intern!(py, "total_samples"), total)?;
+        Ok(export)
+    }
+
     fn coerce_quantile_type(
-        q_type_opt: Option<String>,
+        q_type_opt: Option<PyBackedStr>,
     ) -> Result<Option<QuantileType>, DriftError> {
-        if let Some(q_type) = q_type_opt {
-            Ok(Some(QuantileType::try_from(q_type.as_str())?))
+        if let Some(ref q_type) = q_type_opt {
+            Ok(Some(QuantileType::try_from(q_type)?))
         } else {
             Ok(None)
         }
     }
 
     #[pyfunction]
-    pub(crate) fn py_compute_drift_continuous_distribtuion<'py>(
+    pub(crate) fn py_compute_drift_continuous_distribution<'py>(
         baseline: PyReadonlyArray1<'py, f64>,
         candidate: PyReadonlyArray1<'py, f64>,
-        drift_metrics: Vec<String>,
-        quantile_type: Option<String>,
+        drift_metrics: Vec<PyBackedStr>,
+        quantile_type: Option<PyBackedStr>,
     ) -> PyResult<Vec<f64>> {
         let bl_slice = baseline.as_slice()?;
         let candidate_slice = candidate.as_slice()?;
-        let mut drift_m = Vec::with_capacity(drift_metrics.len());
-        for m in drift_metrics.iter() {
-            drift_m.push(DataDriftType::try_from(m.as_str())?);
-        }
+        let drift_m = py_types_handler::map_py_str_enum::<DataDriftType>(&drift_metrics)?;
 
         let q_type = coerce_quantile_type(quantile_type)?;
         Ok(compute_drift_continuous_distribution(
@@ -54,18 +133,17 @@ pub(crate) mod py_api {
     }
 
     #[pyfunction]
-    pub(crate) fn py_compute_drift_categorical_distribtuion<'py>(
-        baseline: Vec<String>,
-        candidate: Vec<String>,
-        drift_metrics: Vec<String>,
+    pub(crate) fn py_compute_drift_categorical_distribution(
+        baseline: Vec<PyBackedStr>,
+        candidate: Vec<PyBackedStr>,
+        drift_metrics: Vec<PyBackedStr>,
     ) -> PyResult<Vec<f64>> {
-        let mut drift_m = Vec::with_capacity(drift_metrics.len());
-        for m in drift_metrics.iter() {
-            drift_m.push(DataDriftType::try_from(m.as_str())?);
-        }
+        let drift_m = py_types_handler::map_py_str_enum::<DataDriftType>(&drift_metrics)?;
 
         Ok(compute_drift_categorical_distribution(
-            &baseline, &candidate, &drift_m,
+            py_types_handler::py_str_iter(&baseline),
+            py_types_handler::py_str_iter(&candidate),
+            &drift_m,
         )?)
     }
 
@@ -94,7 +172,7 @@ pub(crate) mod py_api {
         #[new]
         pub fn new<'py>(
             baseline_data: PyReadonlyArray1<'py, f64>,
-            quantile_type_str: Option<String>,
+            quantile_type_str: Option<PyBackedStr>,
         ) -> PyResult<PyContinuousDataDrift> {
             let quantile_type = coerce_quantile_type(quantile_type_str)?;
             let bl_slice = baseline_data.as_slice()?;
@@ -109,23 +187,20 @@ pub(crate) mod py_api {
         fn compute_drift<'py>(
             &mut self,
             runtime_data: PyReadonlyArray1<'py, f64>,
-            drift_type: String,
+            drift_type: PyBackedStr,
         ) -> PyResult<f64> {
             let rt_slice = runtime_data.as_slice()?;
-            let drift_t = DataDriftType::try_from(drift_type.as_str())?;
+            let drift_t = DataDriftType::try_from(&drift_type)?;
             Ok(self.inner.compute_drift(rt_slice, drift_t)?)
         }
 
         fn compute_drift_mutliple_criteria<'py>(
             &mut self,
             runtime_data: PyReadonlyArray1<'py, f64>,
-            drift_types: Vec<String>,
+            drift_types: Vec<PyBackedStr>,
         ) -> PyResult<Vec<f64>> {
             let rt_slice = runtime_data.as_slice()?;
-            let mut drift_t = Vec::with_capacity(drift_types.len());
-            for dt in drift_types {
-                drift_t.push(DataDriftType::try_from(dt.as_str())?);
-            }
+            let drift_t = py_types_handler::map_py_str_enum::<DataDriftType>(&drift_types)?;
             Ok(self
                 .inner
                 .compute_drift_multiple_criteria(rt_slice, &drift_t)?)
@@ -141,9 +216,9 @@ pub(crate) mod py_api {
             Ok(())
         }
 
-        /// Return the baseline as a normalized probability distribution (sums to 1.0).
-        fn export_baseline(&self) -> Vec<f64> {
-            self.inner.export_baseline()
+        /// Return the baseline bin edges and normalized distribution (sums to 1.0).
+        fn export_baseline<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
+            continuous_baseline_to_py_dict(py, self.inner.baseline_view())
         }
 
         /// Number of histogram bins used for this baseline.
@@ -179,21 +254,19 @@ pub(crate) mod py_api {
         #[pyo3(signature = (baseline_data, quantile_type_str, flush_rate_opt, flush_cadence_opt))]
         fn new<'py>(
             baseline_data: PyReadonlyArray1<'py, f64>,
-            quantile_type_str: Option<String>,
+            quantile_type_str: Option<PyBackedStr>,
             flush_rate_opt: Option<u64>,
             flush_cadence_opt: Option<u64>,
         ) -> PyResult<PyStreamingContinuousDataDriftFlush> {
             let baseline_slice = baseline_data.as_slice()?;
             let qtype_opt: Option<QuantileType> = if let Some(ref qtype_str) = quantile_type_str {
-                Some(QuantileType::try_from(qtype_str.as_str())?)
+                Some(QuantileType::try_from(qtype_str)?)
             } else {
                 None
             };
-            let cadence: Option<Duration> = if let Some(flush_cadence) = flush_cadence_opt {
-                Some(Duration::new(flush_cadence, 0))
-            } else {
-                None
-            };
+
+            let cadence = flush_cadence_opt.map(|c| Duration::new(c, 0));
+
             let inner = StreamingContinuousDataDrift::new_flush(
                 baseline_slice,
                 qtype_opt,
@@ -209,8 +282,8 @@ pub(crate) mod py_api {
         /// `drift_type` must be one of: `"JensenShannon"`, `"PopulationStabilityIndex"`,
         /// `"WassersteinDistance"`, `"KullbackLeibler"`.
         #[pyo3(signature = (drift_type))]
-        fn compute_drift(&mut self, drift_type: String) -> PyResult<f64> {
-            let drift_t = DataDriftType::try_from(drift_type.as_str())?;
+        fn compute_drift(&mut self, drift_type: PyBackedStr) -> PyResult<f64> {
+            let drift_t = DataDriftType::try_from(&drift_type)?;
             Ok(self.inner.compute_drift(drift_t)?)
         }
 
@@ -219,13 +292,9 @@ pub(crate) mod py_api {
         #[pyo3(signature = (drift_types))]
         fn compute_drift_multiple_criteria(
             &mut self,
-            drift_types: Vec<String>,
+            drift_types: Vec<PyBackedStr>,
         ) -> PyResult<Vec<f64>> {
-            let mut drift_t = Vec::with_capacity(drift_types.len());
-            for dt in drift_types.iter() {
-                drift_t.push(DataDriftType::try_from(dt.as_str())?);
-            }
-
+            let drift_t = py_types_handler::map_py_str_enum::<DataDriftType>(&drift_types)?;
             Ok(self.inner.compute_drift_multiple_criteria(&drift_t)?)
         }
 
@@ -280,14 +349,14 @@ pub(crate) mod py_api {
             self.inner.n_bins()
         }
 
-        /// Export the current stream histogram as a map of bin label to bin values.
-        fn export_snapshot(&self) -> PyResult<HashMap<String, Vec<f64>>> {
-            Ok(self.inner.export_snapshot()?)
+        /// Export the stream and baseline distributions, bin edges and stream sample count.
+        fn export_snapshot<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
+            continuous_snapshot_to_py_dict(py, self.inner.snapshot_view()?)
         }
 
-        /// Return the baseline as a normalized probability distribution (sums to 1.0).
-        fn export_baseline(&self) -> Vec<f64> {
-            self.inner.export_baseline()
+        /// Return the baseline bin edges and normalized distribution (sums to 1.0).
+        fn export_baseline<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
+            continuous_baseline_to_py_dict(py, self.inner.baseline_view())
         }
     }
 
@@ -317,20 +386,22 @@ pub(crate) mod py_api {
         #[pyo3(signature = (baseline_data, quantile_type_str, decay_opt))]
         fn new<'py>(
             baseline_data: PyReadonlyArray1<'py, f64>,
-            quantile_type_str: Option<String>,
+            quantile_type_str: Option<PyBackedStr>,
             decay_opt: Option<u64>,
         ) -> PyResult<PyStreamingContinuousDataDriftDecay> {
             let baseline_slice = baseline_data.as_slice()?;
             let qtype_opt: Option<QuantileType> = if let Some(ref qtype_str) = quantile_type_str {
-                Some(QuantileType::try_from(qtype_str.as_str())?)
+                Some(QuantileType::try_from(qtype_str)?)
             } else {
                 None
             };
+
             let decay: Option<NonZeroU64> = if let Some(decay_raw) = decay_opt {
                 Some(NonZeroU64::new(decay_raw).ok_or(DriftError::UnsupportedConfig)?)
             } else {
                 None
             };
+
             let inner = StreamingContinuousDataDrift::new_decay(baseline_slice, qtype_opt, decay)?;
             Ok(Self { inner })
         }
@@ -340,8 +411,8 @@ pub(crate) mod py_api {
         /// `drift_type` must be one of: `"JensenShannon"`, `"PopulationStabilityIndex"`,
         /// `"WassersteinDistance"`, `"KullbackLeibler"`.
         #[pyo3(signature = (drift_type))]
-        fn compute_drift(&mut self, drift_type: String) -> PyResult<f64> {
-            let drift_t = DataDriftType::try_from(drift_type.as_str())?;
+        fn compute_drift(&mut self, drift_type: PyBackedStr) -> PyResult<f64> {
+            let drift_t = DataDriftType::try_from(&drift_type)?;
             Ok(self.inner.compute_drift(drift_t)?)
         }
 
@@ -350,13 +421,9 @@ pub(crate) mod py_api {
         #[pyo3(signature = (drift_types))]
         fn compute_drift_multiple_criteria(
             &mut self,
-            drift_types: Vec<String>,
+            drift_types: Vec<PyBackedStr>,
         ) -> PyResult<Vec<f64>> {
-            let mut drift_t = Vec::with_capacity(drift_types.len());
-            for dt in drift_types.iter() {
-                drift_t.push(DataDriftType::try_from(dt.as_str())?);
-            }
-
+            let drift_t = py_types_handler::map_py_str_enum::<DataDriftType>(&drift_types)?;
             Ok(self.inner.compute_drift_multiple_criteria(&drift_t)?)
         }
 
@@ -400,14 +467,14 @@ pub(crate) mod py_api {
             self.inner.n_bins()
         }
 
-        /// Export the current stream histogram as a map of bin label to bin values.
-        fn export_snapshot(&self) -> PyResult<HashMap<String, Vec<f64>>> {
-            Ok(self.inner.export_snapshot()?)
+        /// Export the stream and baseline distributions, bin edges and stream sample count.
+        fn export_snapshot<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
+            continuous_snapshot_to_py_dict(py, self.inner.snapshot_view()?)
         }
 
-        /// Return the baseline as a normalized probability distribution (sums to 1.0).
-        fn export_baseline(&self) -> Vec<f64> {
-            self.inner.export_baseline()
+        /// Return the baseline bin edges and normalized distribution (sums to 1.0).
+        fn export_baseline<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
+            continuous_baseline_to_py_dict(py, self.inner.baseline_view())
         }
     }
 
@@ -423,11 +490,9 @@ pub(crate) mod py_api {
         /// Construct from a baseline dataset of string labels.
         #[new]
         #[pyo3(signature = (baseline_data))]
-        fn new(baseline_data: Vec<String>) -> PyResult<PyCategoricalDataDrift> {
-            let inner = match CategoricalDataDrift::new(&baseline_data) {
-                Ok(psi) => psi,
-                Err(e) => return Err(e.into()),
-            };
+        fn new(baseline_data: Vec<PyBackedStr>) -> PyResult<PyCategoricalDataDrift> {
+            let inner: CategoricalDataDrift<String> =
+                CategoricalDataDrift::new(py_types_handler::py_str_iter(&baseline_data))?;
             Ok(Self { inner })
         }
 
@@ -437,37 +502,38 @@ pub(crate) mod py_api {
         /// `"WassersteinDistance"`, `"KullbackLeibler"`.
         fn compute_drift(
             &mut self,
-            runtime_data: Vec<String>,
-            drift_type: String,
+            runtime_data: Vec<PyBackedStr>,
+            drift_type: PyBackedStr,
         ) -> PyResult<f64> {
-            let drift_t = DataDriftType::try_from(drift_type.as_str())?;
-            Ok(self.inner.compute_drift(&runtime_data, drift_t)?)
-        }
-
-        fn compute_drift_mutliple_criteria<'py>(
-            &mut self,
-            runtime_data: Vec<String>,
-            drift_types: Vec<String>,
-        ) -> PyResult<Vec<f64>> {
-            let mut drift_t = Vec::with_capacity(drift_types.len());
-            for dt in drift_types {
-                drift_t.push(DataDriftType::try_from(dt.as_str())?);
-            }
+            let drift_t = DataDriftType::try_from(&drift_type)?;
             Ok(self
                 .inner
-                .compute_drift_multiple_criteria(&runtime_data, &drift_t)?)
+                .compute_drift(py_types_handler::py_str_iter(&runtime_data), drift_t)?)
+        }
+
+        fn compute_drift_mutliple_criteria(
+            &mut self,
+            runtime_data: Vec<PyBackedStr>,
+            drift_types: Vec<PyBackedStr>,
+        ) -> PyResult<Vec<f64>> {
+            let drift_t = py_types_handler::map_py_str_enum::<DataDriftType>(&drift_types)?;
+            Ok(self.inner.compute_drift_multiple_criteria(
+                py_types_handler::py_str_iter(&runtime_data),
+                &drift_t,
+            )?)
         }
 
         /// Replace the baseline with a new set of labels, recomputing the distribution.
         #[pyo3(signature = (new_baseline))]
-        fn reset_baseline(&mut self, new_baseline: Vec<String>) -> PyResult<()> {
-            self.inner.reset_baseline(&new_baseline)?;
+        fn reset_baseline(&mut self, new_baseline: Vec<PyBackedStr>) -> PyResult<()> {
+            self.inner
+                .reset_baseline(py_types_handler::py_str_iter(&new_baseline))?;
             Ok(())
         }
 
         /// Return the baseline label frequencies as a normalized distribution.
-        fn export_baseline(&self) -> HashMap<String, f64> {
-            self.inner.export_baseline()
+        fn export_baseline<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
+            categorical_baseline_to_py_dict(py, self.inner.baseline_view())
         }
 
         #[getter]
@@ -497,17 +563,17 @@ pub(crate) mod py_api {
         /// triggers the flush. Defaults to 86,400 (24 hours).
         #[new]
         fn new(
-            baseline_data: Vec<String>,
+            baseline_data: Vec<PyBackedStr>,
             flush_rate: Option<u64>,
             flush_cadence: Option<u64>,
         ) -> PyResult<PyStreamingCategoricalDataDriftFlush> {
-            let cadence: Option<Duration> = if let Some(cadence_raw) = flush_cadence {
-                Some(Duration::new(cadence_raw, 0))
-            } else {
-                None
-            };
-            let inner =
-                StreamingCategoricalDataDrift::new_flush(&baseline_data, flush_rate, cadence)?;
+            let cadence: Option<Duration> = flush_cadence.map(|c| Duration::new(c, 0));
+
+            let inner = StreamingCategoricalDataDrift::new_flush(
+                py_types_handler::py_str_iter(&baseline_data),
+                flush_rate,
+                cadence,
+            )?;
 
             Ok(Self { inner })
         }
@@ -518,8 +584,8 @@ pub(crate) mod py_api {
         /// `drift_type` must be one of: `"JensenShannon"`, `"PopulationStabilityIndex"`,
         /// `"WassersteinDistance"`, `"KullbackLeibler"`.
         #[pyo3(signature = (drift_type))]
-        fn compute_drift(&mut self, drift_type: String) -> PyResult<f64> {
-            let drift_t = DataDriftType::try_from(drift_type.as_str())?;
+        fn compute_drift(&mut self, drift_type: PyBackedStr) -> PyResult<f64> {
+            let drift_t = DataDriftType::try_from(&drift_type)?;
             Ok(self.inner.compute_drift(drift_t)?)
         }
 
@@ -528,34 +594,32 @@ pub(crate) mod py_api {
         #[pyo3(signature = (drift_types))]
         fn compute_drift_multiple_criteria(
             &mut self,
-            drift_types: Vec<String>,
+            drift_types: Vec<PyBackedStr>,
         ) -> PyResult<Vec<f64>> {
-            let mut drift_t = Vec::with_capacity(drift_types.len());
-            for dt in drift_types.iter() {
-                drift_t.push(DataDriftType::try_from(dt.as_str())?);
-            }
-
+            let drift_t = py_types_handler::map_py_str_enum::<DataDriftType>(&drift_types)?;
             Ok(self.inner.compute_drift_multiple_criteria(&drift_t)?)
         }
 
         /// Replace the baseline distribution with a new set of labels and clear the stream.
         #[pyo3(signature = (new_baseline))]
-        fn reset_baseline(&mut self, new_baseline: Vec<String>) -> PyResult<()> {
-            self.inner.reset_baseline(&new_baseline)?;
+        fn reset_baseline(&mut self, new_baseline: Vec<PyBackedStr>) -> PyResult<()> {
+            self.inner
+                .reset_baseline(py_types_handler::py_str_iter(&new_baseline))?;
             Ok(())
         }
 
         /// Add a batch of runtime labels to the stream buffer.
         #[pyo3(signature = (runtime_data))]
-        fn update_stream_batch(&mut self, runtime_data: Vec<String>) -> PyResult<()> {
-            self.inner.update_stream_batch(&runtime_data)?;
+        fn update_stream_batch(&mut self, runtime_data: Vec<PyBackedStr>) -> PyResult<()> {
+            self.inner
+                .update_stream_batch(py_types_handler::py_str_iter(&runtime_data))?;
             Ok(())
         }
 
         /// Add a single runtime label to the stream buffer.
         #[pyo3(signature = (runtime_example))]
-        fn update_stream(&mut self, runtime_example: String) {
-            self.inner.update_stream(&runtime_example);
+        fn update_stream(&mut self, runtime_example: PyBackedStr) {
+            self.inner.update_stream(&*runtime_example);
         }
 
         /// Flush the stream, resetting accumulated runtime label counts.
@@ -581,14 +645,15 @@ pub(crate) mod py_api {
             self.inner.num_bins()
         }
 
-        /// Export the current stream label counts as a map of label to count.
-        fn export_snapshot(&self) -> HashMap<String, f64> {
-            self.inner.export_snapshot()
+        /// Export the stream label distribution, including the unseen label share, and the stream
+        /// sample count.
+        fn export_snapshot<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
+            categorical_snapshot_to_py_dict(py, self.inner.snapshot_view()?)
         }
 
         /// Return the baseline label frequencies as a normalized distribution.
-        fn export_baseline(&self) -> HashMap<String, f64> {
-            self.inner.export_baseline()
+        fn export_baseline<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
+            categorical_baseline_to_py_dict(py, self.inner.baseline_view())
         }
     }
 
@@ -613,7 +678,7 @@ pub(crate) mod py_api {
         /// sample's contribution is halved after 24 hours worth of `compute_drift` calls.
         #[new]
         fn new(
-            baseline_data: Vec<String>,
+            baseline_data: Vec<PyBackedStr>,
             half_life_opt: Option<u64>,
         ) -> PyResult<PyStreamingCategoricalDataDriftDecay> {
             let half_life: Option<NonZeroU64> = if let Some(half_life_raw) = half_life_opt {
@@ -621,7 +686,10 @@ pub(crate) mod py_api {
             } else {
                 None
             };
-            let inner = StreamingCategoricalDataDrift::new_decay(&baseline_data, half_life)?;
+            let inner = StreamingCategoricalDataDrift::new_decay(
+                py_types_handler::py_str_iter(&baseline_data),
+                half_life,
+            )?;
 
             Ok(Self { inner })
         }
@@ -631,8 +699,8 @@ pub(crate) mod py_api {
         /// `drift_type` must be one of: `"JensenShannon"`, `"PopulationStabilityIndex"`,
         /// `"WassersteinDistance"`, `"KullbackLeibler"`.
         #[pyo3(signature = (drift_type))]
-        fn compute_drift(&mut self, drift_type: String) -> PyResult<f64> {
-            let drift_t = DataDriftType::try_from(drift_type.as_str())?;
+        fn compute_drift(&mut self, drift_type: PyBackedStr) -> PyResult<f64> {
+            let drift_t = DataDriftType::try_from(&drift_type)?;
             Ok(self.inner.compute_drift(drift_t)?)
         }
 
@@ -641,34 +709,32 @@ pub(crate) mod py_api {
         #[pyo3(signature = (drift_types))]
         fn compute_drift_multiple_criteria(
             &mut self,
-            drift_types: Vec<String>,
+            drift_types: Vec<PyBackedStr>,
         ) -> PyResult<Vec<f64>> {
-            let mut drift_t = Vec::with_capacity(drift_types.len());
-            for dt in drift_types.iter() {
-                drift_t.push(DataDriftType::try_from(dt.as_str())?);
-            }
-
+            let drift_t = py_types_handler::map_py_str_enum::<DataDriftType>(&drift_types)?;
             Ok(self.inner.compute_drift_multiple_criteria(&drift_t)?)
         }
 
         /// Replace the baseline distribution with a new set of labels and clear the stream.
         #[pyo3(signature = (new_baseline))]
-        fn reset_baseline(&mut self, new_baseline: Vec<String>) -> PyResult<()> {
-            self.inner.reset_baseline(&new_baseline)?;
+        fn reset_baseline(&mut self, new_baseline: Vec<PyBackedStr>) -> PyResult<()> {
+            self.inner
+                .reset_baseline(py_types_handler::py_str_iter(&new_baseline))?;
             Ok(())
         }
 
         /// Add a batch of runtime labels to the stream buffer.
         #[pyo3(signature = (runtime_data))]
-        fn update_stream_batch(&mut self, runtime_data: Vec<String>) -> PyResult<()> {
-            self.inner.update_stream_batch(&runtime_data)?;
+        fn update_stream_batch(&mut self, runtime_data: Vec<PyBackedStr>) -> PyResult<()> {
+            self.inner
+                .update_stream_batch(py_types_handler::py_str_iter(&runtime_data))?;
             Ok(())
         }
 
         /// Add a single runtime label to the stream buffer.
         #[pyo3(signature = (runtime_example))]
-        fn update_stream(&mut self, runtime_example: String) {
-            self.inner.update_stream(&runtime_example);
+        fn update_stream(&mut self, runtime_example: PyBackedStr) {
+            self.inner.update_stream(&*runtime_example);
         }
 
         /// Effective sample count after decay weighting.
@@ -683,14 +749,15 @@ pub(crate) mod py_api {
             self.inner.num_bins()
         }
 
-        /// Export the current stream label counts as a map of label to count.
-        fn export_snapshot(&self) -> HashMap<String, f64> {
-            self.inner.export_snapshot()
+        /// Export the stream label distribution, including the unseen label share, and the stream
+        /// sample count.
+        fn export_snapshot<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
+            categorical_snapshot_to_py_dict(py, self.inner.snapshot_view()?)
         }
 
         /// Return the baseline label frequencies as a normalized distribution.
-        fn export_baseline(&self) -> HashMap<String, f64> {
-            self.inner.export_baseline()
+        fn export_baseline<'py>(&self, py: Python<'py>) -> PyDictResult<'py> {
+            categorical_baseline_to_py_dict(py, self.inner.baseline_view())
         }
     }
 }

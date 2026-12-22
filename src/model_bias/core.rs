@@ -1,13 +1,14 @@
-use super::{DiscretePostTraining, ModelBiasAnalysisReport};
-use crate::errors::BiasError;
-use crate::metrics::ModelBiasMetric;
 use std::collections::HashMap;
+
+use super::{DiscretePostTraining, ModelBiasAnalysisReport};
+use crate::{errors::BiasError, metrics::ModelBiasMetric};
 
 pub fn post_training_bias(
     data: &DiscretePostTraining,
 ) -> Result<ModelBiasAnalysisReport, BiasError> {
-    use super::statistics::inner as stats;
     use ModelBiasMetric as M;
+
+    use super::statistics::inner as stats;
     let mut result: HashMap<ModelBiasMetric, f32> = HashMap::with_capacity(12);
     result.insert(
         M::DifferenceInPositivePredictedLabels,

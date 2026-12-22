@@ -1,5 +1,15 @@
 #[cfg(feature = "python")]
 pub(crate) mod py_api {
+    use std::collections::HashMap;
+
+    use numpy::PyUntypedArray;
+    use pyo3::{
+        prelude::*,
+        pybacked::PyBackedStr,
+        types::{IntoPyDict, PyDict},
+        Bound,
+    };
+
     /// Python interface into the core logic.
     use super::super::{
         classification_performance_runtime, logistic_performance_runtime,
@@ -7,20 +17,16 @@ pub(crate) mod py_api {
         model_perf_logistic_regression_analysis, regression_performance_runtime,
         ModelPerformanceError,
     };
-    use crate::data_handler::py_types_handler::{determine_type, report_to_py_dict, PassedType};
-    use crate::metrics::{
-        ClassificationMetricVec, LinearRegressionMetricVec, LogisticRegressionMetricVec,
-        FULL_BINARY_CLASSIFICATION_METRICS, FULL_LOGISTIC_REGRESSION_METRICS,
-        FULL_REGRESSION_METRICS,
+    use crate::{
+        data_handler::py_types_handler::{
+            determine_type, map_numeric_f64, report_to_py_dict, PassedType,
+        },
+        metrics::{
+            ClassificationMetricVec, LinearRegressionMetricVec, LogisticRegressionMetricVec,
+            FULL_BINARY_CLASSIFICATION_METRICS, FULL_LOGISTIC_REGRESSION_METRICS,
+            FULL_REGRESSION_METRICS,
+        },
     };
-    use numpy::PyUntypedArray;
-    use pyo3::{
-        exceptions::PyValueError,
-        prelude::*,
-        types::{IntoPyDict, PyDict},
-        Bound,
-    };
-    use std::collections::HashMap;
 
     #[pyfunction]
     #[pyo3(signature = (baseline, latest, threshold=0.10))]
@@ -46,14 +52,11 @@ pub(crate) mod py_api {
         py: Python<'py>,
         baseline: HashMap<String, f32>,
         latest: HashMap<String, f32>,
-        evaluation_metrics: Vec<String>,
+        evaluation_metrics: Vec<PyBackedStr>,
         threshold: f32,
     ) -> PyResult<Bound<'py, PyDict>> {
         let metrics_to_eval: LinearRegressionMetricVec =
-            match LinearRegressionMetricVec::try_from(evaluation_metrics.as_slice()) {
-                Ok(m) => m,
-                Err(e) => return Err(e.into()),
-            };
+            LinearRegressionMetricVec::try_from(evaluation_metrics.as_slice())?;
         let drift_report = regression_performance_runtime(
             baseline,
             latest,
@@ -70,14 +73,11 @@ pub(crate) mod py_api {
         py: Python<'py>,
         baseline: HashMap<String, f32>,
         latest: HashMap<String, f32>,
-        evaluation_metrics: Vec<String>,
+        evaluation_metrics: Vec<PyBackedStr>,
         threshold: f32,
     ) -> PyResult<Bound<'py, PyDict>> {
         let metrics_to_eval: LogisticRegressionMetricVec =
-            match LogisticRegressionMetricVec::try_from(evaluation_metrics.as_slice()) {
-                Ok(m) => m,
-                Err(e) => return Err(e.into()),
-            };
+            LogisticRegressionMetricVec::try_from(evaluation_metrics.as_slice())?;
         let drift_report = logistic_performance_runtime(
             baseline,
             latest,
@@ -112,14 +112,11 @@ pub(crate) mod py_api {
         py: Python<'py>,
         baseline: HashMap<String, f32>,
         latest: HashMap<String, f32>,
-        evaluation_metrics: Vec<String>,
+        evaluation_metrics: Vec<PyBackedStr>,
         threshold: f32,
     ) -> PyResult<Bound<'py, PyDict>> {
         let metrics_to_eval: ClassificationMetricVec =
-            match ClassificationMetricVec::try_from(evaluation_metrics.as_slice()) {
-                Ok(m) => m,
-                Err(e) => return Err(e.into()),
-            };
+            ClassificationMetricVec::try_from(evaluation_metrics.as_slice())?;
         let drift_report = classification_performance_runtime(
             baseline,
             latest,
@@ -153,8 +150,8 @@ pub(crate) mod py_api {
         y_true_src: &Bound<'_, PyUntypedArray>,
         y_pred_src: &Bound<'_, PyUntypedArray>,
     ) -> Result<(Vec<f32>, Vec<f32>), PyErr> {
-        let y_true: Vec<f32> = convert_f32(py, y_true_src, determine_type(py, y_true_src))?;
-        let y_pred: Vec<f32> = convert_f32(py, y_pred_src, determine_type(py, y_pred_src))?;
+        let y_true: Vec<f32> = convert_f32(py, y_true_src, determine_type(py, y_true_src)?)?;
+        let y_pred: Vec<f32> = convert_f32(py, y_pred_src, determine_type(py, y_pred_src)?)?;
         Ok((y_true, y_pred))
     }
 
@@ -163,26 +160,13 @@ pub(crate) mod py_api {
         arr: &Bound<'_, PyUntypedArray>,
         passed_type: PassedType,
     ) -> Result<Vec<f32>, PyErr> {
-        let mut data_container: Vec<f32> = Vec::with_capacity(arr.len()?);
-        // pulls the py data type out
-        // applying labels as usize
-
+        // Read directly off of a borrowed view of the numpy buffer.
         match passed_type {
-            PassedType::Float => {
-                for item in arr.try_iter()? {
-                    let data = item?.extract::<f64>()? as f32;
-                    data_container.push(data);
-                }
+            PassedType::Float(_) | PassedType::Integer(_) => {
+                map_numeric_f64(arr, &passed_type, |v| v as f32)
             }
-            PassedType::Integer => {
-                for item in arr.try_iter()? {
-                    let data = item?.extract::<f32>()?;
-                    data_container.push(data)
-                }
-            }
-            _ => return Err(ModelPerformanceError::UnsupportedTypeError.into()),
-        };
-        Ok(data_container)
+            _ => Err(ModelPerformanceError::UnsupportedTypeError.into()),
+        }
     }
 
     #[pyfunction]
@@ -192,13 +176,8 @@ pub(crate) mod py_api {
         y_true_src: &Bound<'_, PyUntypedArray>,
         y_pred_src: &Bound<'_, PyUntypedArray>,
     ) -> PyResult<Bound<'py, PyDict>> {
-        let Ok((y_true, y_pred)) = validate_and_cast_regression(py, y_true_src, y_pred_src) else {
-            return Err(PyValueError::new_err("Invalid types passed"));
-        };
-        let report = match model_perf_linear_regression_analysis(&y_true, &y_pred) {
-            Ok(r) => r,
-            Err(e) => return Err(e.into()),
-        };
+        let (y_true, y_pred) = validate_and_cast_regression(py, y_true_src, y_pred_src)?;
+        let report = model_perf_linear_regression_analysis(&y_true, &y_pred)?;
         Ok(report_to_py_dict(py, report))
     }
 
@@ -210,10 +189,10 @@ pub(crate) mod py_api {
         y_pred_src: &Bound<'py, PyUntypedArray>,
     ) -> PyResult<Bound<'py, PyDict>> {
         // coerce py types
-        let true_type = determine_type(py, y_true_src);
+        let true_type = determine_type(py, y_true_src)?;
         let y_true = convert_f32(py, y_true_src, true_type)?;
 
-        let pred_type = determine_type(py, y_pred_src);
+        let pred_type = determine_type(py, y_pred_src)?;
         let y_pred = convert_f32(py, y_pred_src, pred_type)?;
 
         let report = model_perf_binary_classification_analysis(&y_true, &y_pred, 1_f32)?;
@@ -230,9 +209,9 @@ pub(crate) mod py_api {
         threshold: f32,
     ) -> PyResult<Bound<'py, PyDict>> {
         // coerce py types
-        let true_type: PassedType = determine_type(py, y_true_src);
+        let true_type: PassedType = determine_type(py, y_true_src)?;
         let y_true = convert_f32(py, y_true_src, true_type)?;
-        let pred_type = determine_type(py, y_pred_src);
+        let pred_type = determine_type(py, y_pred_src)?;
         let y_proba = convert_f32(py, y_pred_src, pred_type)?;
         let report = model_perf_logistic_regression_analysis(&y_true, &y_proba, threshold)?;
         Ok(report_to_py_dict(py, report))

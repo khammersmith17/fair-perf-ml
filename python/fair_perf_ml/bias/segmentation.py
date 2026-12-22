@@ -6,8 +6,9 @@ from enum import Enum
 from typing import Any, NamedTuple, Protocol, Self, cast
 
 import numpy as np
-from fair_perf_ml._internal import _extract_sequence_type
 from numpy.typing import NDArray
+
+from fair_perf_ml._internal import _extract_sequence_type
 
 
 class BiasPayloadTypeException(Exception):
@@ -62,13 +63,14 @@ class SegmentationValueBounds(Protocol):
     Protocol to enforces typing. The type used for segmentation should
     safely implement __eq__ and __ge__.
 
-    pyright does not like this, as Self is interpreted as the Protocol and not
-    the type that implements the protocol. As long as the types used satisfy this
-    contract, pyright can safely be ignored.
+    Parameters are positional-only to match the builtin signatures, e.g.
+    `str.__eq__(self, value, /)`. The `__ge__` operand is typed `Any`, as a
+    protocol cannot express "the implementing type" (`Self` resolves to the
+    protocol itself), and builtins only accept their own type there.
     """
 
-    def __eq__(self, other: object) -> bool: ...
-    def __ge__(self, __other: Self) -> bool: ...
+    def __eq__(self, other: object, /) -> bool: ...
+    def __ge__(self, other: Any, /) -> bool: ...
 
 
 class DiscreteAnalysisSegmentationValueBounds(SegmentationValueBounds, Protocol):
@@ -93,7 +95,7 @@ class BiasSegmentationProtocol[T: SegmentationValueBounds](ABC):
         """
 
     @abstractmethod
-    def _label_batch(self, values: Sequence[T]) -> list[int]:
+    def _label_batch(self, values: Sequence[T]) -> NDArray[np.int8]:
         """
         Label a batch of examples.
         """
@@ -133,7 +135,7 @@ class LabeledBiasSegmentation[T: SegmentationValueBounds](BiasSegmentationProtoc
     equality types.
     """
 
-    __slots__ = "_value"
+    __slots__ = ("_value",)
 
     def __init__(
         self,
@@ -147,9 +149,9 @@ class LabeledBiasSegmentation[T: SegmentationValueBounds](BiasSegmentationProtoc
     def _label(self, value: T) -> int:
         return int(value == self._value)
 
-    def _label_batch(self, values: Sequence[T]) -> list[int]:
-        arr = np.array(values)
-        return (arr == self._value).astype(np.int8).tolist()
+    def _label_batch(self, values: Sequence[T]) -> NDArray[np.int8]:
+        arr = np.asarray(values)
+        return (arr == self._value).astype(np.int8)
 
     @property
     def _seg_value(self) -> T:
@@ -170,7 +172,7 @@ class ThresholdBiasSegmentation[T: SegmentationValueBounds](BiasSegmentationProt
     ordered types.
     """
 
-    __slots__ = ("_value", "_threshold_type")
+    __slots__ = ("_threshold_type", "_value")
 
     def __init__(self, value: T, threshold_type: BiasSegmentationThresholdType | str):
         self._value = value
@@ -196,25 +198,17 @@ class ThresholdBiasSegmentation[T: SegmentationValueBounds](BiasSegmentationProt
             case _:
                 raise RuntimeError("State is invalid, please file an issue")
 
-    def _label_batch(self, values: Sequence[T]) -> list[int]:
-        arr = np.array(values)
+    def _label_batch(self, values: Sequence[T]) -> NDArray[np.int8]:
+        arr = np.asarray(values)
         match self._threshold_type:
             case BiasSegmentationThresholdType.GreaterThanEqualTo:
-                return (arr >= self._value).astype(np.int8).tolist()
+                return (arr >= self._value).astype(np.int8)
             case BiasSegmentationThresholdType.GreaterThan:
-                return (
-                    ((arr >= self._value) & (arr != self._value))
-                    .astype(np.int8)
-                    .tolist()
-                )
+                return ((arr >= self._value) & (arr != self._value)).astype(np.int8)
             case BiasSegmentationThresholdType.LessThanEqualTo:
-                return (
-                    ((~(arr >= self._value)) | (arr == self._value))
-                    .astype(np.int8)
-                    .tolist()
-                )
+                return ((~(arr >= self._value)) | (arr == self._value)).astype(np.int8)
             case BiasSegmentationThresholdType.LessThan:
-                return (~(arr >= self._value)).astype(np.int8).tolist()
+                return (~(arr >= self._value)).astype(np.int8)
             case _:
                 raise RuntimeError("State is invalid, please file an issue")
 
@@ -296,7 +290,7 @@ class BiasDataPayload[T: SegmentationValueBounds]:
     Convience type that groups a dataset and the segmentation criteria as a single unit.
     """
 
-    __slots__ = ("_seg_criteria", "_payload")
+    __slots__ = ("_payload", "_seg_criteria")
 
     def __init__(
         self,
@@ -334,15 +328,37 @@ class _ExplicitAnalysisArgs(NamedTuple):
     for explicit ad hoc bias logic.
     """
 
-    data: NDArray[np.float64] | NDArray[np.str_]
+    data: NDArray
     threshold: float | None
     label: str | None
     threshold_type: BiasSegmentationThresholdType | None
 
 
-def _construct_explicit_bias_args[
-    T: DiscreteAnalysisSegmentationValueBounds
-](payload: BiasDataPayload[T]) -> _ExplicitAnalysisArgs:
+# Native-endian numeric dtypes the Rust core reads directly from the numpy buffer.
+_NATIVE_NUMERIC_DTYPES = frozenset(
+    np.dtype(t)
+    for t in (
+        np.float32,
+        np.float64,
+        np.int8,
+        np.int16,
+        np.int32,
+        np.int64,
+        np.uint8,
+        np.uint16,
+        np.uint32,
+        np.uint64,
+    )
+)
+
+
+def _is_type_native(t: np.dtype) -> bool:
+    return t in _NATIVE_NUMERIC_DTYPES
+
+
+def _construct_explicit_bias_args[T: DiscreteAnalysisSegmentationValueBounds](
+    payload: BiasDataPayload[T],
+) -> _ExplicitAnalysisArgs:
     """
     Construct the arguments for a single dimension of data. Organizes arguments
     before passing the arguments down to core Rust logic.
@@ -356,20 +372,22 @@ def _construct_explicit_bias_args[
             raise InvalidBiasSegmentationConfig
 
 
-def _cast_sequence_and_label_thres[
-    T: DiscreteAnalysisSegmentationValueBounds
-](payload: BiasDataPayload[T]) -> _ExplicitAnalysisArgs:
+def _cast_sequence_and_label_thres[T: DiscreteAnalysisSegmentationValueBounds](
+    payload: BiasDataPayload[T],
+) -> _ExplicitAnalysisArgs:
     """
     Apply segmentation and class labeling for thresholded segmentation.
     """
+    payload_data = payload._payload
     try:
-        data = np.fromiter(
-            (float(v) for v in payload._payload),
-            count=len(payload._payload),
-            dtype=np.float64,
-        )
+        # Numeric arrays the Rust core can read are passed through without a copy,
+        # everything else is converted to float64 in a single pass.
+        if isinstance(payload_data, np.ndarray) and _is_type_native(payload_data.dtype):
+            data = payload_data
+        else:
+            data = np.asarray(payload_data, dtype=np.float64)
         thres = float(payload._seg_criteria._seg_value)
-    except ValueError as exc:
+    except (ValueError, TypeError) as exc:
         raise ValueError(
             "Data must be castable to float when using threshold segmentation"
         ) from exc
@@ -382,18 +400,24 @@ def _cast_sequence_and_label_thres[
     )
 
 
-def _cast_sequence_and_label_label[
-    T: DiscreteAnalysisSegmentationValueBounds
-](payload: BiasDataPayload[T]) -> _ExplicitAnalysisArgs:
+def _cast_sequence_and_label_label[T: DiscreteAnalysisSegmentationValueBounds](
+    payload: BiasDataPayload[T],
+) -> _ExplicitAnalysisArgs:
     """
     Apply segmentation and class labeling for labeled segmentation.
     """
+    payload_data = payload._payload
     try:
-        data = np.fromiter(
-            (str(v) for v in payload._payload),
-            count=len(payload._payload),
-            dtype=object,
-        )
+        # numpy unicode arrays are read directly by the Rust core, anything else
+        # is cast element-wise to str.
+        if isinstance(payload_data, np.ndarray) and payload_data.dtype.kind == "U":
+            data = payload_data
+        else:
+            data = np.fromiter(
+                (str(v) for v in payload_data),
+                count=len(payload_data),
+                dtype=object,
+            )
     except ValueError as exc:
         raise ValueError(
             "Data must be castable to str when using label segmentation"
