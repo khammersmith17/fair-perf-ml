@@ -85,7 +85,10 @@ jobs:
         with:
           target: ${{ matrix.platform.target }}
           maturin-version: "1.16.0"
-          args: --release --out dist --find-interpreter --locked
+          # Explicit interpreters instead of --find-interpreter, which also picks up the
+          # free-threaded builds (e.g. 3.14t). The module does not opt in to free-threading,
+          # and rust-numpy rejects free-threaded builds on 32-bit targets before 3.15.
+          args: --release --out dist --interpreter python3.12 python3.13 python3.14 --locked
           sccache: 'true'
           manylinux: auto
       - name: Upload wheels
@@ -117,7 +120,8 @@ jobs:
         with:
           target: ${{ matrix.platform.target }}
           maturin-version: "1.16.0"
-          args: --release --out dist --find-interpreter --locked
+          # See the linux job for why the interpreters are listed explicitly.
+          args: --release --out dist --interpreter python3.12 python3.13 python3.14 --locked
           sccache: 'true'
           manylinux: musllinux_1_2
       - name: Upload wheels
@@ -130,14 +134,29 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      # One interpreter per supported Python version. Their paths are passed to maturin
+      # explicitly, as Windows has no versioned executable names like `python3.12`.
       - uses: actions/setup-python@v5
+        id: py312
         with:
-          python-version: 3.x
+          python-version: "3.12"
+      - uses: actions/setup-python@v5
+        id: py313
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-python@v5
+        id: py314
+        with:
+          python-version: "3.14"
       - name: Build wheels
         uses: PyO3/maturin-action@v1
         with:
           maturin-version: "1.16.0"
-          args: --release --out dist --find-interpreter --locked
+          args: >-
+            --release --out dist --locked --interpreter
+            ${{ steps.py312.outputs.python-path }}
+            ${{ steps.py313.outputs.python-path }}
+            ${{ steps.py314.outputs.python-path }}
           sccache: 'true'
       - name: Upload wheels
         uses: actions/upload-artifact@v4
@@ -154,15 +173,29 @@ jobs:
             target: aarch64
     steps:
       - uses: actions/checkout@v4
+      # See the windows job for why each interpreter is installed and passed explicitly.
       - uses: actions/setup-python@v5
+        id: py312
         with:
-          python-version: 3.x
+          python-version: "3.12"
+      - uses: actions/setup-python@v5
+        id: py313
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-python@v5
+        id: py314
+        with:
+          python-version: "3.14"
       - name: Build wheels
         uses: PyO3/maturin-action@v1
         with:
           target: ${{ matrix.platform.target }}
           maturin-version: "1.16.0"
-          args: --release --out dist --find-interpreter --locked
+          args: >-
+            --release --out dist --locked --interpreter
+            ${{ steps.py312.outputs.python-path }}
+            ${{ steps.py313.outputs.python-path }}
+            ${{ steps.py314.outputs.python-path }}
           sccache: 'true'
       - name: Upload wheels
         uses: actions/upload-artifact@v4
